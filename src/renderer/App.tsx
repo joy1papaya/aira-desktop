@@ -668,7 +668,7 @@ export default function App() {
   return (
     <div className="app app-shell">
       <TopBar
-        version={appInfo?.version ?? '0.5.2'}
+        version={appInfo?.version ?? '0.5.3'}
         screen={screen}
         onHome={() => navigate('home')}
         theme={settings.theme}

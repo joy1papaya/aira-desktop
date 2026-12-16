@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 // Keep in step with CHANGELOG.md at the project root.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.3',
+    changes: [
+      'Dashboard centre layout now matches the reference: a compact, nearly square avatar card (1.1 : 1) with a chamfered top-left corner and a thin cyan border.',
+      'The hologram is smaller (about 60% of the card height) and centred, with clear space above the head, below the chest and on both sides. Same sharp look and glow.',
+      'HUD buttons are compact pills, evenly spaced, with their coloured lines meeting at one node on the left edge of the card at mid height.',
+      'VISUAL HUB sits full width under the block: wireframe on the left, question and prompt list on the right.',
+      'The dashboard fits a 1366 x 768 window, and the avatar card stays under 420 px tall.',
+    ],
+  },
+  {
     version: '0.5.2',
     changes: [
       'New open_app tool: Aira finds and opens any installed Windows app by name, using Start Menu shortcuts, Desktop shortcuts, the registry and known paths. Small typos like "crome" or "whatsap" still match.',

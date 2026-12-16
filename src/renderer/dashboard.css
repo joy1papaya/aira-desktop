@@ -269,6 +269,31 @@
     gap: 10px;
     padding: 10px;
   }
+
+  .avatar-row {
+    height: clamp(280px, 44vh, 360px);
+    gap: 10px;
+  }
+
+  .node-btn {
+    min-width: 126px;
+    height: 40px;
+    padding: 3px 13px 3px 4px;
+  }
+
+  .node-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .avatar-main {
+    height: clamp(170px, 28vh, 204px);
+  }
+
+  .hub-canvas {
+    width: 112px;
+    height: 74px;
+  }
 }
 
 .panel {
@@ -393,28 +418,34 @@
 .center-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-height: 0;
   min-width: 0;
 }
 
+/* The HUD block: buttons on the left and the nearly square card on the right,
+   both the same height, so they read as one block like the reference. */
 .avatar-row {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
+  width: 100%;
+  height: clamp(300px, 46vh, 400px);
+  max-height: 420px;
   display: flex;
   align-items: stretch;
-  gap: 78px;
-  padding: 4px 0;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
 }
 
 .node-stack {
   flex: 0 0 auto;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
-  gap: 12px;
-  padding: 12px 0 12px 4px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 4px 2px;
   position: relative;
   z-index: 3;
 }
@@ -425,9 +456,11 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-width: 148px;
-  padding: 5px 16px 5px 6px;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 140px;
+  height: 44px;
+  padding: 4px 15px 4px 5px;
   border-radius: 9px;
   cursor: pointer;
   color: #eaf7fb;
@@ -450,8 +483,8 @@
 }
 
 .node-icon {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -463,9 +496,9 @@
 }
 
 .node-label {
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 1.8px;
+  letter-spacing: 1.5px;
   color: #eef8fb;
   white-space: nowrap;
 }
@@ -497,15 +530,44 @@
   overflow: visible;
 }
 
+/* Avatar card: height follows the HUD row (never more than 420 px), width is
+   1.1 x height, so it stays compact and never stretches to fill the column. */
 .avatar-card {
+  --chamfer: 34px;
   position: relative;
   z-index: 2;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  height: 100%;
+  max-height: 420px;
+  aspect-ratio: 1.1 / 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 16px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(45, 226, 230, 0.62), rgba(45, 226, 230, 0.24) 42%, rgba(45, 226, 230, 0.36));
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% 100%, 0 100%, 0 var(--chamfer));
+  box-shadow: none;
+  filter: drop-shadow(0 0 16px rgba(45, 226, 230, 0.16));
+}
+
+.avatar-card::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(45, 226, 230, 0.09), transparent 62%),
+    linear-gradient(180deg, rgba(9, 23, 34, 0.97), rgba(5, 13, 21, 0.99));
+  clip-path: polygon(calc(var(--chamfer) - 1px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--chamfer) - 1px));
+}
+
+.avatar-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .avatar-card-head {
@@ -514,13 +576,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 2px;
+  padding: 10px 14px 0;
+  margin-bottom: 0;
+}
+
+.avatar-card-head .panel-title {
+  font-size: 9.5px;
+  letter-spacing: 1.6px;
 }
 
 .avatar-card-state {
-  font-size: 10.5px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.4px;
   color: #7fa9b5;
 }
 
@@ -531,18 +599,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 24px 14px;
+  padding: 6px 16px 4px;
 }
 
-/* The hologram keeps its own proportions and stays smaller than the card,
-   with clear padding on every side. */
+/* The hologram is about 60 percent of the card height (clamped so it stays
+   under 65 percent), centred, with clear empty space on every side. */
 .avatar-main {
-  flex: 0 1 auto;
-  height: 100%;
-  max-height: 320px;
+  flex: 0 0 auto;
+  height: clamp(190px, 31vh, 228px);
   width: auto;
   max-width: 100%;
-  min-height: 0;
+  max-height: 65%;
   aspect-ratio: 360 / 352;
 }
 
@@ -675,14 +742,14 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px 0 12px;
-  padding: 7px 10px 7px 13px;
+  gap: 7px;
+  margin: 2px 0 10px;
+  padding: 5px 8px 5px 11px;
   border-radius: 999px;
   background: rgba(8, 20, 30, 0.92);
   border: 1px solid rgba(45, 226, 230, 0.32);
   color: #cfeef5;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   box-shadow: 0 0 16px rgba(45, 226, 230, 0.14);
   z-index: 2;
@@ -745,18 +812,31 @@
 
 .visual-hub {
   flex: 0 0 auto;
-  padding: 12px 14px;
+  width: 100%;
+  padding: 10px 16px 12px;
+}
+
+.hub-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.hub-ready {
+  font-size: 10.5px;
+  color: #7fa3b0;
 }
 
 .hub-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 20px;
 }
 
 .hub-canvas {
-  width: 112px;
-  height: 72px;
+  width: 132px;
+  height: 86px;
   flex: 0 0 auto;
   filter: drop-shadow(0 0 8px rgba(45, 226, 230, 0.5));
 }
@@ -767,16 +847,16 @@
 }
 
 .hub-heading {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: #e6fbff;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .hub-prompts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px 12px;
+  grid-template-columns: 1fr;
+  gap: 3px;
 }
 
 .hub-prompt {
@@ -786,9 +866,9 @@
   min-width: 0;
   background: none;
   border: 0;
-  padding: 3px 0;
+  padding: 2px 0;
   color: #9fc9d6;
-  font-size: 12px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
   transition: color 0.15s;

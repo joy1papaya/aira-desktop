@@ -121,7 +121,10 @@ export default function VisualHub({ color, onPrompt }: { color: string; onPrompt
 
   return (
     <div className="panel visual-hub">
-      <div className="panel-title">VISUAL HUB</div>
+      <div className="hub-head">
+        <div className="panel-title no-margin">VISUAL HUB</div>
+        <span className="hub-ready">Ready</span>
+      </div>
       <div className="hub-row">
         <canvas ref={canvasRef} width={150} height={96} className="hub-canvas" aria-hidden="true" />
         <div className="hub-content">
