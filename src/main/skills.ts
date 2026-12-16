@@ -1,11 +1,12 @@
 import { Settings } from '../shared/types';
+import type { AppKey, AppOpenRequest, BrowserKey } from './apps';
 
 // Local skills that run on this PC without calling Gemini.
 // Each one only answers when it really understands the message.
 
 export interface SkillContext {
   openUrl: (url: string) => void;
-  openApp: (command: string) => Promise<{ ok: boolean }>;
+  openAppRequest: (req: AppOpenRequest) => Promise<{ ok: boolean; message: string }>;
   addMemory: (text: string) => void;
   setOwnerName: (name: string) => void;
   scheduleReminder: (ms: number, text: string) => Promise<{ ok: boolean; error?: string }>;
@@ -125,83 +126,159 @@ function normalizeUrl(target: string): string | null {
 
 // ---------- Open apps ----------
 
-interface AppTarget {
-  names: string[];
-  label: string;
-  command?: string;
-  url?: string;
-}
+const BROWSER_ALIASES: Record<string, BrowserKey> = {
+  chrome: 'chrome',
+  'google chrome': 'chrome',
+  'google-chrome': 'chrome',
+  edge: 'edge',
+  'microsoft edge': 'edge',
+  'ms edge': 'edge',
+  'msedge': 'edge',
+  firefox: 'firefox',
+  'mozilla firefox': 'firefox',
+  brave: 'brave',
+  'brave browser': 'brave',
+};
 
-const APPS: AppTarget[] = [
-  {
-    names: ['google chrome', 'chrome'],
-    label: 'Chrome',
-    command: 'chrome',
-    url: 'https://www.google.com/chrome/',
-  },
-  {
-    names: ['visual studio code', 'vs code', 'vscode', 'vs-code'],
-    label: 'VS Code',
-    command: 'code',
-    url: 'https://code.visualstudio.com/',
-  },
-  { names: ['youtube'], label: 'YouTube', url: 'https://www.youtube.com/' },
-  { names: ['notepad'], label: 'Notepad', command: 'notepad' },
-  { names: ['calculator', 'calc'], label: 'Calculator', command: 'calc' },
-];
+const APP_ALIASES: Record<string, AppKey> = {
+  yt: 'youtube',
+  youtube: 'youtube',
+  'you tube': 'youtube',
+  'yt music': 'youtube',
+  vscode: 'vscode',
+  'vs code': 'vscode',
+  'vs-code': 'vscode',
+  'v s code': 'vscode',
+  'visual studio code': 'vscode',
+  'visual studio': 'vscode',
+  code: 'vscode',
+  notepad: 'notepad',
+  'note pad': 'notepad',
+  calculator: 'calculator',
+  calc: 'calculator',
+  'windows calculator': 'calculator',
+  explorer: 'explorer',
+  'file explorer': 'explorer',
+  'my computer': 'explorer',
+  files: 'explorer',
+  settings: 'settings',
+  'pc settings': 'settings',
+  'windows settings': 'settings',
+};
 
-function cleanAppName(raw: string): string {
+function cleanAppTarget(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/[.!?]+$/g, '')
-    .replace(/^(?:the|my)\s+/i, '')
+    .replace(/["'`]/g, '')
+    .replace(/[.!?।]+$/g, '')
+    .replace(/^(?:the|my|a|an)\s+/i, '')
     .replace(/^(?:app|application)\s+/i, '')
     .replace(/\s+(?:app|application)$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function extractOpenTarget(text: string): string | null {
-  // "open chrome", "launch the chrome app", "start vs code", "kholo chrome"
-  let m = text.match(
-    /^(?:please\s+)?(?:open|launch|start|kholo|khol\s+do|khol)\s+(.+)$/i,
-  );
-  if (m) return m[1];
-  // "chrome kholo", "youtube khol do", "vs code open karo"
-  m = text.match(/^(.+?)\s+(?:kholo|khol\s+do|khol|open\s+karo|chalu\s+karo)$/i);
-  if (m) return m[1];
-  return null;
+const BROWSER_RE = 'google chrome|microsoft edge|ms edge|chrome|firefox|brave|edge';
+
+export interface OpenCommand {
+  app: AppKey;
+  browser?: BrowserKey | null;
 }
 
-async function tryOpenApp(
-  targetRaw: string,
-  ctx: SkillContext,
-): Promise<string | null> {
-  const target = cleanAppName(targetRaw);
-  if (!target) return null;
-  const app = APPS.find((a) => a.names.includes(target));
-  if (!app) return null;
+/**
+ * Understand "open yt", "open vs code", "kholo chrome", "open yt in chrome",
+ * "chrome me youtube kholo" and similar. Returns null when it is not an app
+ * or website open request.
+ */
+export function parseOpenCommand(rawText: string): OpenCommand | null {
+  let text = (rawText || '').toLowerCase().replace(/[?!।]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!text || text.length > 120) return null;
+  text = text
+    .replace(/^(?:hey\s+aira[,\s]+|aira[,\s]+)/, '')
+    .replace(/^(?:please|plz|pls)\s+/, '')
+    .replace(/^(?:can you|could you|would you|will you)\s+/, '')
+    .replace(/^(?:mujhe|muje|mere liye|zara|jara|ek baar)\s+/, '')
+    .replace(/,\s*please$/, '')
+    .replace(/\s+(?:please|plz|na|yaar)$/, '')
+    .trim();
 
-  if (app.command) {
-    let ok = false;
-    try {
-      const res = await ctx.openApp(app.command);
-      ok = !!(res && res.ok);
-    } catch {
-      ok = false;
-    }
-    if (ok) return 'Opened ' + app.label + ' on this PC.';
-    if (app.url) {
-      ctx.openUrl(app.url);
-      return app.label + ' was not found on this PC, so I opened its website instead.';
-    }
-    return app.label + ' was not found on this PC.';
+  let rest: string | null = null;
+  let m: RegExpMatchArray | null;
+
+  // English verb first: "open chrome", "launch vs code", "start notepad".
+  m = text.match(/^(?:open|launch|start)\s+(.+)$/);
+  if (m) rest = m[1].trim();
+
+  // Hinglish verb first: "kholo chrome", "open karo youtube".
+  if (!rest) {
+    m = text.match(/^(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo)\s+(.+)$/);
+    if (m) rest = m[1].trim();
   }
-  if (app.url) {
-    ctx.openUrl(app.url);
-    return 'Opened ' + app.label + ' in your browser.';
+
+  // Hinglish verb last: "chrome kholo", "youtube khol do", "vs code open karo".
+  if (!rest) {
+    m = text.match(/^(.+?)\s+(?:ko\s+)?(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo|open)$/);
+    if (m) rest = m[1].trim();
   }
-  return null;
+
+  if (!rest) return null;
+  rest = rest
+    .replace(/^(?:mujhe|muje|zara|jara)\s+/, '')
+    .replace(/\s+(?:please|plz|na|yaar)$/, '')
+    .replace(/[.!?।]+$/g, '')
+    .trim();
+  if (!rest) return null;
+
+  let browser: BrowserKey | null = null;
+  let target = rest;
+
+  // "chrome me youtube", "chrome mein youtube kholo", "edge par youtube".
+  m = target.match(new RegExp('^(' + BROWSER_RE + ')\\s+(?:me|mein|par|pe|mai|me\\s+in)\\s+(.+)$'));
+  if (m) {
+    browser = BROWSER_ALIASES[m[1]];
+    target = m[2];
+  }
+
+  // "youtube in chrome", "open yt in chrome", "youtube on edge".
+  if (!browser) {
+    m = target.match(new RegExp('^(.+?)\\s+(?:in|on|with|using|via)\\s+(' + BROWSER_RE + ')$'));
+    if (m) {
+      target = m[1];
+      browser = BROWSER_ALIASES[m[2]];
+    }
+  }
+
+  // "youtube chrome me", "youtube chrome mein kholo".
+  if (!browser) {
+    m = target.match(new RegExp('^(.+?)\\s+(' + BROWSER_RE + ')\\s+(?:me|mein|par|pe|mai)$'));
+    if (m) {
+      target = m[1];
+      browser = BROWSER_ALIASES[m[2]];
+    }
+  }
+
+  const cleaned = cleanAppTarget(target);
+
+  // The target itself is a browser: "open chrome", "open google chrome".
+  if (BROWSER_ALIASES[cleaned]) {
+    return { app: BROWSER_ALIASES[cleaned], browser: null };
+  }
+
+  // A website address belongs to the open-website skill, not here.
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(cleaned)) return null;
+
+  const app = APP_ALIASES[cleaned];
+  if (!app) return null;
+  return { app, browser };
+}
+
+async function openApp(req: OpenCommand, ctx: SkillContext): Promise<string | null> {
+  try {
+    const res = await ctx.openAppRequest({ app: req.app, browser: req.browser ?? null });
+    return res.message;
+  } catch (err) {
+    return 'Could not open the app: ' + (err as Error).message;
+  }
 }
 
 // ---------- Reminders ----------
@@ -264,9 +341,11 @@ function parseReminder(text: string): ParsedReminder | null {
 }
 
 function isReminderIntent(text: string): boolean {
-  return /^(?:please\s+)?(?:remind\s+me|set\s+(?:a\s+)?reminder|reminder\b|yaad\s+dila(?:na|do)|mujhe\b.*yaad\s+dila)/i.test(
-    text,
-  ) || /याद\s+दिलाना|रिमाइंड/.test(text) || /\d+\s*(?:secs?|seconds?|mins?|minutes?|hrs?|hours?)\s+(?:me|mein|baad|later)\s+(?:mujhe\s+)?yaad\s+dila/i.test(text);
+  return (
+    /^(?:please\s+)?(?:remind\s+me|set\s+(?:a\s+)?reminder|reminder\b|yaad\s+dila(?:na|do)|mujhe\b.*yaad\s+dila)/i.test(text) ||
+    /याद\s+दिलाना|रिमाइंड/.test(text) ||
+    /\d+\s*(?:secs?|seconds?|mins?|minutes?|hrs?|hours?)\s+(?:me|mein|baad|later)\s+(?:mujhe\s+)?yaad\s+dila/i.test(text)
+  );
 }
 
 // ---------- Owner name ----------
@@ -285,6 +364,64 @@ function extractOwnerName(text: string): string | null {
   return null;
 }
 
+// ---------- Date and time ----------
+
+function normalizeShort(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[?!.,।;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isTimeQuestion(rawText: string): boolean {
+  const t = normalizeShort(rawText);
+  if (!t || t.length > 60) return false;
+  if (/कितने बजे|समय क्या|अभी समय|समय बताओ|टाइम क्या|क्या समय/.test(t)) return true;
+  return /^(?:(?:hey\s+)?aira\s+)?(?:(?:what|whats|what'?s|tell me|tell|may i know|can you tell(?: me)?|batao|bata do)\s+)*(?:the\s+)?(?:current\s+|exact\s+|right\s+now\s+)?time(?:\s+(?:is it|now|hai|hain|kya hai|batao|bata do|please))?(?:\s+(?:now|please|right now|hai|hain))*$/.test(t) ||
+    /^(?:(?:hey\s+)?aira\s+)?(?:what(?:'s| is) the time(?: now| right now)?|what time is it(?: now| right now)?|tell me the time|current time|time now|time please)$/.test(t) ||
+    /^(?:abhi\s+)?(?:kitne\s+baje|kitne\s+baj\s+rahe)(?:\s+(?:hai|hain|hue|ho|rahe))?(?:\s+hai)?$/.test(t) ||
+    /^(?:abhi\s+|abhi\s+ka\s+|is\s+|iss\s+|current\s+|aaj\s+ka\s+)?(?:time|samay)\s+(?:kya|kitna|batao|bata\s+do)(?:\s+(?:hai|hain|hua|hai ji))?$/.test(t) ||
+    /^(?:abhi\s+ka\s+|abhi\s+|current\s+)?(?:time|samay)$/.test(t);
+}
+
+export function isDateQuestion(rawText: string): boolean {
+  const t = normalizeShort(rawText);
+  if (!t || t.length > 60) return false;
+  if (/आज की तारीख|आज कौन सा दिन|आज क्या दिन|तारीख|तारीख क्या|आज की डेट/.test(t)) return true;
+  return /^(?:(?:hey\s+)?aira\s+)?(?:date|todays date|today'?s date|today date|tareekh|tarikh|aaj ki tareekh|aaj ki tarikh|aaj ki date|aaj ka date|aaj tareekh|aaj tarikh|aaj)$/.test(t) ||
+    /^(?:(?:hey\s+)?aira\s+)?(?:what(?:'s| is)\s+)?(?:today'?s\s+|the\s+|todays\s+)?date(?:\s+(?:today|is it|hai|hain|please))?$/.test(t) ||
+    /^(?:what|which)\s+(?:date|day)\s+is\s+(?:it|today)(?:\s+today)?$/.test(t) ||
+    /^(?:what(?:'s| is)\s+)?today'?s\s+(?:date|day)$/.test(t) ||
+    /^(?:date|tareekh|tarikh)\s+(?:kya|batao|bata\s+do)(?:\s+(?:hai|hain))?$/.test(t) ||
+    /^(?:aaj|today)\s+(?:ki\s+|ka\s+|ki\s+)?(?:date|tareekh|tarikh|day)(?:\s+(?:kya|hai|hain|batao)){0,2}$/.test(t) ||
+    /^(?:aaj\s+)?(?:kya|kaun\s+sa|kaunsa)\s+(?:din|date|tareekh|tarikh)(?:\s+(?:hai|hain))?$/.test(t) ||
+    /^(?:what\s+day\s+is\s+(?:it|today)|what\s+day\s+today)$/.test(t);
+}
+
+function dateAnswer(now: Date): string {
+  return 'Today is ' + now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '.';
+}
+
+function timeAnswer(now: Date): string {
+  const tz = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  })();
+  return 'It is ' + now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (tz ? ' (' + tz + ').' : '.');
+}
+
+function isDateTimeQuestion(rawText: string): boolean {
+  const t = normalizeShort(rawText);
+  return (
+    t.length <= 50 &&
+    /(?:date\s*(?:and|&|aur|\/)\s*time|time\s*(?:and|&|aur|\/)\s*date|date\s+time|time\s+date|tareekh\s+aur\s+samay|samay\s+aur\s+tareekh|din\s+aur\s+samay)/.test(t)
+  );
+}
+
 export async function runLocalSkill(
   rawText: string,
   settings: Settings,
@@ -301,11 +438,11 @@ export async function runLocalSkill(
     return 'Nice to meet you, ' + newName + '! I will call you ' + newName + ' from now on.';
   }
 
-  // Open apps (Chrome, YouTube, VS Code, Notepad, Calculator).
+  // Open apps and websites (Chrome, YouTube, VS Code, Notepad, Calculator, ...).
   if (skills.openApps) {
-    const target = extractOpenTarget(text);
-    if (target) {
-      const reply = await tryOpenApp(target, ctx);
+    const cmd = parseOpenCommand(text);
+    if (cmd) {
+      const reply = await openApp(cmd, ctx);
       if (reply) return reply;
     }
   }
@@ -329,7 +466,7 @@ export async function runLocalSkill(
 
   // Open a website in the default browser.
   if (skills.openSite) {
-    const m = text.match(/^(?:open|kholo|khol\s+do|khol)\s+(?:site\s+|website\s+)?(.+)$/i);
+    const m = text.match(/^(?:please\s+)?(?:open|kholo|khol\s+do|khol)\s+(?:site\s+|website\s+)?(.+)$/i);
     if (m) {
       const url = normalizeUrl(m[1]);
       if (url) {
@@ -349,35 +486,15 @@ export async function runLocalSkill(
     }
   }
 
-  // Time.
-  if (skills.time) {
-    if (
-      /\b(what\s+time\s+is\s+it|what'?s\s+the\s+time|current\s+time|time\s+now|kitne\s+baje|samay\s+kya|abhi\s+kitna\s+samay)\b/i.test(
-        text,
-      ) ||
-      /कितने बजे|समय क्या|अभी समय/.test(text)
-    ) {
-      const now = new Date();
-      const t = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return 'It is ' + t + ' on this PC.';
-    }
-  }
-
-  // Date.
-  if (skills.date) {
-    if (
-      /\b(what('?s|\s+is)\s+(today'?s\s+)?date|today'?s\s+date|date\s+today|what\s+day\s+is\s+(it|today)|aaj\s+ki\s+tareekh|aaj\s+kya\s+din)\b/i.test(
-        text,
-      ) ||
-      /आज की तारीख|आज कौन सा दिन|आज क्या दिन/.test(text)
-    ) {
-      const now = new Date();
-      return (
-        'Today is ' +
-        now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
-        '.'
-      );
-    }
+  // Date and time, answered from this PC's clock.
+  const dateQ = skills.date && isDateQuestion(text);
+  const timeQ = skills.time && isTimeQuestion(text);
+  if (dateQ || timeQ || isDateTimeQuestion(text)) {
+    const now = new Date();
+    const parts: string[] = [];
+    if (dateQ || (!timeQ && isDateTimeQuestion(text))) parts.push(dateAnswer(now));
+    if (timeQ || (!dateQ && isDateTimeQuestion(text))) parts.push(timeAnswer(now));
+    if (parts.length > 0) return parts.join(' ');
   }
 
   // Simple maths.

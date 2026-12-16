@@ -38,6 +38,32 @@ const PERSONALITY_RULES: Record<Personality, string> = {
     'Your personality is Caring. Be gentle, patient and caring. Show empathy and support, and keep the user calm and encouraged.',
 };
 
+export function currentClockLine(now: Date): string {
+  const tz = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+    } catch {
+      return 'local time';
+    }
+  })();
+  const dateStr = now.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return (
+    'Current date and time on this PC: ' +
+    dateStr +
+    ', ' +
+    timeStr +
+    ' (' +
+    tz +
+    '). This is the real clock of the PC. Use it for every date or time question. Never guess the date.'
+  );
+}
+
 export function buildSystemPrompt(
   settings: Settings,
   memories: MemoryNote[],
@@ -50,6 +76,10 @@ export function buildSystemPrompt(
   lines.push('You are honest, concise and practical. If you are not sure about something, say so.');
   lines.push(PERSONALITY_RULES[settings.personality] ?? PERSONALITY_RULES.friendly);
   lines.push(LANGUAGE_RULES[settings.language] ?? LANGUAGE_RULES.english);
+  lines.push(currentClockLine(new Date()));
+  lines.push(
+    'Never say phrases like "ya jo bhi aapke system ki current date hai" or "aap apne taskbar me dekh sakte hain" or "check your taskbar". Never tell the user that you cannot read the clock or cannot see today\'s date. The PC clock is given above: answer date and time questions directly from it, in the user\'s language.',
+  );
   if (settings.ownerName.trim()) {
     lines.push(
       'The user\'s name is ' +

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- Hologram avatar is smaller, sharper and framed like the reference: head, hair, shoulders and chest, with clear padding in the avatar card.
+- New HUD: each button has its own colour and icon (MEMORY cyan, SKILLS green, CHARACTER red, SETTING grey). Glowing lines with dots meet at one node on the avatar card.
+- Date and time answers now come from the PC clock, including short words like "date" and "time". Aira never tells you to check your system clock.
+- Open apps really work on Windows: "open yt", "open chrome", "chrome me youtube kholo" and more. Aira brings an open app to the front, or starts it.
+- Skills screen is a clean list of working skills with Open and Try buttons. Dead switches and "coming soon" rows are gone.
+- Mic button now runs a hands-free loop: click once, talk, Aira answers out loud and listens again. Click again to stop. The loop stops when the window is minimised or after 2 silent rounds.
+
 ## 0.5.0
 
 - Aira has a personality: Friendly, Professional, Funny or Caring, and remembers your name.

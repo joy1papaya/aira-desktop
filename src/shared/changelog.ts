@@ -6,6 +6,17 @@ export interface ChangelogEntry {
 // Keep in step with CHANGELOG.md at the project root.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.1',
+    changes: [
+      'Hologram avatar is smaller, sharper and framed like the reference, with clear padding in the card.',
+      'New HUD: coloured buttons with icons (MEMORY cyan, SKILLS green, CHARACTER red, SETTING grey) and glowing lines that meet at one node.',
+      'Date and time answers come from the PC clock, including short words like "date" and "time".',
+      'Open apps now work on Windows: open yt, open chrome, chrome me youtube kholo. Aira brings an open app to the front or starts it.',
+      'Skills screen shows only working skills with Open and Try buttons. No dead switches or coming soon rows.',
+      'Mic button runs a hands-free voice loop. Click again to stop; it stops when the window is hidden or after 2 silent rounds.',
+    ],
+  },
+  {
     version: '0.5.0',
     changes: [
       'Aira has a personality: Friendly, Professional, Funny or Caring, and remembers your name.',

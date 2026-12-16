@@ -28,6 +28,21 @@ export function hasWebSpeech(): boolean {
   return getWebSpeechCtor() !== null;
 }
 
+// Lets the app stop an in-progress listen (used when the voice loop is turned off).
+let activeCancel: (() => void) | null = null;
+
+export function cancelListening(): void {
+  const c = activeCancel;
+  activeCancel = null;
+  if (c) {
+    try {
+      c();
+    } catch {
+      // ignore
+    }
+  }
+}
+
 function langCode(lang: Language): string {
   return lang === 'hindi' ? 'hi-IN' : 'en-IN';
 }
@@ -54,6 +69,7 @@ export async function listenOnce(lang: Language): Promise<SttResult> {
       const finish = (r: SttResult | null) => {
         if (settled) return;
         settled = true;
+        activeCancel = null;
         window.clearTimeout(timer);
         try {
           rec.abort();
@@ -62,6 +78,7 @@ export async function listenOnce(lang: Language): Promise<SttResult> {
         }
         resolve(r);
       };
+      activeCancel = () => finish({ ok: false, error: '' });
       rec.lang = langCode(lang);
       rec.interimResults = false;
       rec.continuous = false;

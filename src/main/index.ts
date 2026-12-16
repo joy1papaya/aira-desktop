@@ -9,7 +9,6 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { execFile } from 'node:child_process';
 import path from 'node:path';
 import {
   AppInfo,
@@ -39,6 +38,7 @@ import { getWakeState, initWake, startWake, stopWake } from './wake';
 import { makeTrayIconPng } from './icon';
 import { checkForUpdates, downloadUpdate, getUpdateState, initUpdater } from './updater';
 import { runLocalSkill } from './skills';
+import { openAppRequest } from './apps';
 
 const APP_NAME = 'Aira Desktop';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -237,25 +237,6 @@ function updateTrayMenu(): void {
   tray.setContextMenu(menu);
 }
 
-function launchApp(command: string): Promise<{ ok: boolean }> {
-  return new Promise((resolve) => {
-    if (process.platform !== 'win32') {
-      resolve({ ok: false });
-      return;
-    }
-    try {
-      execFile(
-        'cmd.exe',
-        ['/c', 'start', '', command],
-        { windowsHide: true, timeout: 8000 },
-        (err) => resolve({ ok: !err }),
-      );
-    } catch {
-      resolve({ ok: false });
-    }
-  });
-}
-
 function scheduleReminder(
   ms: number,
   text: string,
@@ -367,7 +348,8 @@ function registerIpc(): void {
           openUrl: (url) => {
             void shell.openExternal(url);
           },
-          openApp: (command) => launchApp(command),
+          openAppRequest: (req) =>
+            openAppRequest(req, { openExternal: (url) => void shell.openExternal(url) }),
           addMemory: (text) => {
             addMemory(text);
           },

@@ -25,7 +25,7 @@ import Chats from './components/Chats';
 import SettingsScreen from './components/Settings';
 import About from './components/About';
 import UpdateBar from './components/UpdateBar';
-import { hasWebSpeech, listenOnce, speakReply, stopSpeaking } from './lib/voice';
+import { cancelListening, hasWebSpeech, listenOnce, speakReply, stopSpeaking } from './lib/voice';
 
 interface Toast {
   kind: 'info' | 'warn';
@@ -51,6 +51,7 @@ export default function App() {
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [chatError, setChatError] = useState('');
   const [listening, setListening] = useState(false);
+  const [micLoop, setMicLoop] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [wakeState, setWakeState] = useState<WakeState>({ enabled: false, active: false });
   const [updateInfo, setUpdateInfo] = useState<UpdateState>({ status: 'idle', currentVersion: '' });
@@ -63,6 +64,11 @@ export default function App() {
   const streamingIdRef = useRef<string | null>(null);
   const streamTextRef = useRef('');
   const listeningRef = useRef(false);
+  // Hands-free voice loop: one click starts it, a second click stops it.
+  const micLoopRef = useRef(false);
+  const silentRoundsRef = useRef(0);
+  const loopListenRef = useRef<() => void>(() => {});
+  const loopStopRef = useRef<(reason?: string) => void>(() => {});
   const chatsRef = useRef(chats);
   const activeChatIdRef = useRef(activeChatId);
   const activeSkillRef = useRef(activeSkill);
@@ -194,12 +200,23 @@ export default function App() {
       setStreaming(false);
       setStreamingId(null);
       streamingIdRef.current = null;
+      const resumeLoop = () => {
+        if (!micLoopRef.current) return;
+        if (document.hidden || document.visibilityState !== 'visible') {
+          loopStopRef.current('Voice loop stopped because the window is hidden.');
+          return;
+        }
+        window.setTimeout(() => loopListenRef.current(), 400);
+      };
       if (!e.aborted && finalText.trim() && settingsRef.current.speakReplies) {
         setSpeaking(true);
         void speakReply(finalText).then((err) => {
           setSpeaking(false);
           if (err) showToast('warn', err);
+          resumeLoop();
         });
+      } else {
+        resumeLoop();
       }
     });
     const offError = window.aira.chat.onError((e) => {
@@ -210,6 +227,9 @@ export default function App() {
       streamingIdRef.current = null;
       setChatError(e.message);
       setMessages((prev) => prev.filter((m) => !(m.id === e.id && !m.content)));
+      if (micLoopRef.current && !document.hidden) {
+        window.setTimeout(() => loopListenRef.current(), 600);
+      }
     });
     return () => {
       offChunk();
@@ -433,6 +453,110 @@ export default function App() {
     [sendMessage, showToast],
   );
 
+  // ---- hands-free voice loop ----
+  const stopVoiceLoop = useCallback(
+    (reason?: string) => {
+      if (!micLoopRef.current) return;
+      micLoopRef.current = false;
+      setMicLoop(false);
+      cancelListening();
+      listeningRef.current = false;
+      setListening(false);
+      stopSpeaking();
+      setSpeaking(false);
+      if (reason) showToast('info', reason);
+      if (settingsRef.current.wakeWord) {
+        void window.aira.wake
+          .set(true)
+          .then((s) => setWakeState(s))
+          .catch(() => undefined);
+      }
+    },
+    [showToast],
+  );
+
+  const loopListen = useCallback(async () => {
+    if (!micLoopRef.current || listeningRef.current) return;
+    if (document.hidden || document.visibilityState !== 'visible') {
+      stopVoiceLoop('Voice loop stopped because the window is hidden.');
+      return;
+    }
+    if (streamingRef.current) return; // wait for the answer to finish
+    listeningRef.current = true;
+    setListening(true);
+    setSpeaking(false);
+    const lang: Language = settingsRef.current.language;
+    const res = await listenOnce(lang);
+    listeningRef.current = false;
+    setListening(false);
+    if (!micLoopRef.current) return; // stopped by a second click
+    if (document.hidden) {
+      stopVoiceLoop('Voice loop stopped because the window is hidden.');
+      return;
+    }
+    const text = (res.ok ? res.text || '' : '').trim();
+    if (!text) {
+      const err = res.ok ? '' : res.error || '';
+      const silent = res.ok || /no speech|did not hear|timed out/i.test(err);
+      if (silent) {
+        silentRoundsRef.current += 1;
+        if (silentRoundsRef.current >= 2) {
+          stopVoiceLoop('Voice loop stopped after 2 silent rounds.');
+          return;
+        }
+        window.setTimeout(() => loopListenRef.current(), 400);
+        return;
+      }
+      // A real error (mic missing, not allowed, speech not set up): stop and say why.
+      stopVoiceLoop();
+      if (err) showToast('warn', err);
+      return;
+    }
+    silentRoundsRef.current = 0;
+    setScreen('home');
+    await sendMessage(text);
+  }, [sendMessage, showToast, stopVoiceLoop]);
+
+  const toggleVoiceLoop = useCallback(() => {
+    if (micLoopRef.current) {
+      stopVoiceLoop();
+      return;
+    }
+    if (!settingsRef.current.apiKey.trim()) {
+      setScreen('home');
+      showToast('warn', 'Add your Gemini API key in Settings first.');
+      return;
+    }
+    micLoopRef.current = true;
+    setMicLoop(true);
+    silentRoundsRef.current = 0;
+    stopSpeaking();
+    setSpeaking(false);
+    setChatError('');
+    setScreen('home');
+    // Free the microphone from the wake word listener while the loop runs.
+    if (settingsRef.current.wakeWord) {
+      void window.aira.wake.set(false).catch(() => undefined);
+    }
+    window.setTimeout(() => loopListenRef.current(), 100);
+  }, [showToast, stopVoiceLoop]);
+
+  loopListenRef.current = () => {
+    void loopListen();
+  };
+  loopStopRef.current = stopVoiceLoop;
+
+  // Turn the loop off when the window is minimised or hidden.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && micLoopRef.current) {
+        loopStopRef.current('Voice loop stopped because the window is hidden.');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   // ---- wake word heard: open the window, then listen for the question ----
   useEffect(() => {
     if (!window.aira?.wake) return;
@@ -485,10 +609,11 @@ export default function App() {
   const navigate = useCallback((next: Screen) => {
     setScreen(next);
     if (next !== 'home') {
+      if (micLoopRef.current) stopVoiceLoop();
       stopSpeaking();
       setSpeaking(false);
     }
-  }, []);
+  }, [stopVoiceLoop]);
 
   // ---- updates ----
   const updateVersion = updateInfo.version || '';
@@ -540,7 +665,7 @@ export default function App() {
   return (
     <div className="app app-shell">
       <TopBar
-        version={appInfo?.version ?? '0.5.0'}
+        version={appInfo?.version ?? '0.5.1'}
         screen={screen}
         onHome={() => navigate('home')}
         theme={settings.theme}
@@ -611,7 +736,7 @@ export default function App() {
             draft={draft}
             setDraft={setDraft}
             hasKey={hasKey}
-            listening={listening}
+            listening={listening || micLoop}
             activeSkill={activeSkill}
             onSelectSkill={(id) => setActiveSkill(id)}
             onClearSkill={() => setActiveSkill(null)}
@@ -621,7 +746,7 @@ export default function App() {
             onStop={stopStreaming}
             onClear={clearHistory}
             onCopy={(text) => void copyText(text)}
-            onListen={() => void handleListen('home')}
+            onListen={toggleVoiceLoop}
             onGoSettings={() => setScreen('settings')}
             onPrompt={handlePrompt}
             onNavigate={navigate}
@@ -650,7 +775,7 @@ export default function App() {
               />
             )}
             {screen === 'skills' && (
-              <Skills settings={settings} onSave={updateSettings} onOpenSkill={openQuickSkill} />
+              <Skills onOpenSkill={openQuickSkill} />
             )}
             {screen === 'character' && <Character settings={settings} onSave={updateSettings} />}
             {screen === 'settings' && (
