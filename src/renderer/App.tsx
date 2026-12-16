@@ -6,7 +6,9 @@ import type {
   MemoryNote,
   Settings,
   TtsInfo,
+  WakeState,
 } from '../shared/types';
+import type { AvatarState } from './components/Avatar';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import Sidebar, { Screen } from './components/Sidebar';
 import Home from './components/Home';
@@ -52,6 +54,8 @@ export default function App() {
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [chatError, setChatError] = useState('');
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [wakeState, setWakeState] = useState<WakeState>({ enabled: false, active: false });
   const [toast, setToast] = useState<Toast | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [ttsInfo, setTtsInfo] = useState<TtsInfo | null>(null);
@@ -71,17 +75,20 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const [s, m, info, tts] = await Promise.all([
+        const [s, m, info, tts, wake] = await Promise.all([
           window.aira.settings.get(),
           window.aira.memory.list(),
           window.aira.app.info(),
           window.aira.voice.ttsInfo().catch(() => null),
+          window.aira.wake.state().catch(() => null),
         ]);
         if (cancelled) return;
         setSettings(s);
+        settingsRef.current = s;
         setMemories(m);
         setAppInfo(info);
         setTtsInfo(tts);
+        if (wake) setWakeState(wake);
       } catch (err) {
         if (!cancelled) {
           setToast({ kind: 'warn', text: 'Could not load app data: ' + (err as Error).message });
@@ -93,6 +100,21 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // ---- settings changed from the tray menu ----
+  useEffect(() => {
+    if (!window.aira?.settings?.onChanged) return;
+    return window.aira.settings.onChanged((s) => {
+      settingsRef.current = s;
+      setSettings(s);
+    });
+  }, []);
+
+  // ---- wake word state from the main process ----
+  useEffect(() => {
+    if (!window.aira?.wake) return;
+    return window.aira.wake.onState((s) => setWakeState(s));
   }, []);
 
   // ---- theme ----
@@ -139,7 +161,9 @@ export default function App() {
       setStreamingId(null);
       streamingIdRef.current = null;
       if (!e.aborted && finalText.trim() && settingsRef.current.speakReplies) {
+        setSpeaking(true);
         void speakReply(finalText).then((err) => {
+          setSpeaking(false);
           if (err) showToast('warn', err);
         });
       }
@@ -189,6 +213,7 @@ export default function App() {
       return;
     }
     stopSpeaking();
+    setSpeaking(false);
     const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: Date.now() };
     const replyId = uid();
     const history = [...messages, userMsg];
@@ -216,6 +241,7 @@ export default function App() {
 
   const stopStreaming = useCallback(() => {
     stopSpeaking();
+    setSpeaking(false);
     const id = streamingIdRef.current;
     if (id) void window.aira.chat.stop(id);
   }, []);
@@ -223,6 +249,7 @@ export default function App() {
   const clearHistory = useCallback(() => {
     if (streamingRef.current) stopStreaming();
     stopSpeaking();
+    setSpeaking(false);
     setMessages([]);
     setChatError('');
   }, [stopStreaming]);
@@ -257,11 +284,19 @@ export default function App() {
       if (listeningRef.current) return;
       listeningRef.current = true;
       setListening(true);
+      setSpeaking(false);
       setToast(null);
       const lang: Language = settingsRef.current.language;
       const res = await listenOnce(lang);
       listeningRef.current = false;
       setListening(false);
+      // Turn the wake word listener back on after the mic is free again.
+      if (settingsRef.current.wakeWord) {
+        void window.aira.wake
+          .set(true)
+          .then((s) => setWakeState(s))
+          .catch(() => undefined);
+      }
       if (!res.ok) {
         if (res.error) showToast('warn', res.error);
         return;
@@ -284,6 +319,31 @@ export default function App() {
     [sendMessage, showToast],
   );
 
+  // ---- wake word heard: open the window, then listen for the question ----
+  useEffect(() => {
+    if (!window.aira?.wake) return;
+    return window.aira.wake.onDetected((e) => {
+      const heard = (e?.text || '').trim();
+      stopSpeaking();
+      setSpeaking(false);
+      setScreen('chat');
+      if (!settingsRef.current.apiKey.trim()) {
+        showToast(
+          'warn',
+          'Heard "' + (heard || 'hey aira') + '". Add your Gemini API key in Settings to chat.',
+        );
+        if (settingsRef.current.wakeWord) {
+          void window.aira.wake.set(true).then((s) => setWakeState(s)).catch(() => undefined);
+        }
+        return;
+      }
+      showToast('info', 'Heard "' + (heard || 'hey aira') + '". Listening for your question...');
+      window.setTimeout(() => {
+        void handleListen('home');
+      }, 350);
+    });
+  }, [handleListen, showToast]);
+
   // ---- quick prompts ----
   const handlePrompt = useCallback(
     (text: string) => {
@@ -296,20 +356,31 @@ export default function App() {
 
   const navigate = useCallback((next: Screen) => {
     setScreen(next);
-    if (next !== 'chat') stopSpeaking();
+    if (next !== 'chat') {
+      stopSpeaking();
+      setSpeaking(false);
+    }
   }, []);
 
   const hasKey = settings.apiKey.trim().length > 0;
+  const avatarState: AvatarState = listening
+    ? 'listening'
+    : streaming
+      ? 'thinking'
+      : speaking
+        ? 'speaking'
+        : 'idle';
 
   return (
     <div className="app">
-      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.1.1'} />
+      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.2.0'} wake={wakeState} />
       <main className="main">
         {screen === 'home' && (
           <Home
             settings={settings}
             messages={messages}
             listening={listening}
+            avatarState={avatarState}
             onListen={() => void handleListen('home')}
             onPrompt={handlePrompt}
             onOpenChat={() => setScreen('chat')}
@@ -318,6 +389,7 @@ export default function App() {
         {screen === 'chat' && (
           <Chat
             messages={messages}
+            avatarState={avatarState}
             streaming={streaming}
             streamingId={streamingId}
             error={chatError}
@@ -341,7 +413,9 @@ export default function App() {
             onRemove={removeMemory}
           />
         )}
-        {screen === 'settings' && <SettingsScreen settings={settings} onSave={updateSettings} />}
+        {screen === 'settings' && (
+          <SettingsScreen settings={settings} onSave={updateSettings} wake={wakeState} />
+        )}
         {screen === 'about' && <About info={appInfo} tts={ttsInfo} hasWebSpeech={hasWebSpeech()} />}
       </main>
 

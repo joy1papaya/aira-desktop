@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '../../shared/types';
+import Avatar, { AvatarState } from './Avatar';
 import MicButton from './MicButton';
 
 interface Props {
   messages: ChatMessage[];
+  avatarState: AvatarState;
   streaming: boolean;
   streamingId: string | null;
   error: string;
@@ -21,6 +23,7 @@ interface Props {
 
 export default function Chat({
   messages,
+  avatarState,
   streaming,
   streamingId,
   error,
@@ -52,9 +55,12 @@ export default function Chat({
   return (
     <div className="screen chat">
       <div className="chat-head">
-        <div>
-          <h1>Chat</h1>
-          <p className="muted">Talk to Aira. Replies stream as they are written.</p>
+        <div className="chat-title">
+          <Avatar state={avatarState} size={46} />
+          <div>
+            <h1>Chat</h1>
+            <p className="muted">Talk to Aira. Replies stream as they are written.</p>
+          </div>
         </div>
         <button
           type="button"

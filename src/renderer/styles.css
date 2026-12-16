@@ -168,6 +168,55 @@ textarea {
   margin-top: 8px;
 }
 
+.wake-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  margin-top: 10px;
+  background: var(--card-2);
+  color: var(--muted);
+}
+
+.wake-pill.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.wake-pill.off {
+  background: rgba(248, 113, 113, 0.12);
+  color: var(--danger);
+}
+
+.wake-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+  margin-top: 4px;
+}
+
+.wake-pill.on .wake-dot {
+  animation: wake-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes wake-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
 .pill-free {
   font-size: 11.5px;
   color: var(--accent-text);
@@ -422,6 +471,289 @@ select.input {
   color: var(--muted);
   font-size: 16px;
   max-width: 520px;
+}
+
+.hero-right {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex: 0 0 auto;
+}
+
+.avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.avatar-caption {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  min-height: 18px;
+}
+
+.chat-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- Avatar ---------- */
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.avatar svg {
+  overflow: visible;
+  display: block;
+}
+
+.avatar .av-aura {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: av-aura 3.6s ease-in-out infinite;
+}
+
+.avatar .av-head {
+  transform-box: fill-box;
+  transform-origin: 50% 70%;
+  animation: av-breathe 4.2s ease-in-out infinite;
+}
+
+.avatar .av-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: av-blink 5.4s infinite;
+}
+
+.avatar .av-antenna-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: av-antenna 2.4s ease-in-out infinite;
+}
+
+.avatar .av-ear {
+  fill: #12363d;
+  stroke: #2dd4bf;
+  stroke-opacity: 0.55;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.avatar .av-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.25s ease;
+}
+
+.avatar .av-bar {
+  fill: #5eead4;
+  opacity: 0.45;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(0.35);
+}
+
+.avatar .av-think {
+  fill: #5eead4;
+  opacity: 0;
+}
+
+.avatar .av-think circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.avatar .av-ring {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Listening */
+.avatar-listening .av-ear {
+  fill: #2dd4bf;
+  animation: av-ear 0.9s ease-in-out infinite alternate;
+}
+
+.avatar-listening .av-eyes {
+  transform: scale(1.08);
+}
+
+.avatar-listening .av-antenna-dot {
+  animation-duration: 0.9s;
+}
+
+.avatar-listening .av-ring-1 {
+  animation: av-ring 1.6s ease-out infinite;
+}
+
+.avatar-listening .av-ring-2 {
+  animation: av-ring 1.6s ease-out 0.8s infinite;
+}
+
+.avatar-listening .av-aura {
+  animation-duration: 1.2s;
+}
+
+/* Thinking */
+.avatar-thinking .av-eyes {
+  transform: translateY(-4px);
+}
+
+.avatar-thinking .av-mouth {
+  opacity: 0;
+}
+
+.avatar-thinking .av-think {
+  opacity: 1;
+}
+
+.avatar-thinking .av-think circle {
+  animation: av-dot 0.9s ease-in-out infinite;
+}
+
+.avatar-thinking .av-think circle:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.avatar-thinking .av-think circle:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.avatar-thinking .av-antenna-dot {
+  animation-duration: 1s;
+}
+
+/* Speaking */
+.avatar-speaking .av-bar {
+  opacity: 1;
+  animation: av-talk 0.55s ease-in-out infinite;
+}
+
+.avatar-speaking .av-bar:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.avatar-speaking .av-bar:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.avatar-speaking .av-bar:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.avatar-speaking .av-bar:nth-child(4) {
+  animation-delay: 0.08s;
+}
+
+.avatar-speaking .av-bar:nth-child(5) {
+  animation-delay: 0.18s;
+}
+
+.avatar-speaking .av-antenna-dot {
+  animation-duration: 0.7s;
+}
+
+@keyframes av-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.012);
+  }
+}
+
+@keyframes av-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  93%,
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes av-aura {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes av-antenna {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes av-ear {
+  from {
+    fill-opacity: 0.55;
+  }
+  to {
+    fill-opacity: 1;
+  }
+}
+
+@keyframes av-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes av-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+@keyframes av-talk {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar * {
+    animation: none !important;
+  }
 }
 
 .notice-card {

@@ -35,6 +35,7 @@ export interface Settings {
   language: Language;
   speakReplies: boolean;
   theme: Theme;
+  wakeWord: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,7 +44,18 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'hinglish',
   speakReplies: false,
   theme: 'dark',
+  wakeWord: false,
 };
+
+export interface WakeState {
+  enabled: boolean;
+  active: boolean;
+  error?: string;
+}
+
+export interface WakeDetectedEvent {
+  text: string;
+}
 
 export interface TestKeyResult {
   ok: boolean;
@@ -101,6 +113,7 @@ export interface AiraApi {
   settings: {
     get(): Promise<Settings>;
     save(settings: Settings): Promise<Settings>;
+    onChanged(cb: (s: Settings) => void): () => void;
   };
   memory: {
     list(): Promise<MemoryNote[]>;
@@ -124,6 +137,12 @@ export interface AiraApi {
   };
   testKey(apiKey: string, model: ModelId): Promise<TestKeyResult>;
   listModels(apiKey: string): Promise<ListModelsResult>;
+  wake: {
+    state(): Promise<WakeState>;
+    set(enabled: boolean): Promise<WakeState>;
+    onState(cb: (s: WakeState) => void): () => void;
+    onDetected(cb: (e: WakeDetectedEvent) => void): () => void;
+  };
   app: {
     info(): Promise<AppInfo>;
   };

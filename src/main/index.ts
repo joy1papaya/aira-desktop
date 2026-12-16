@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
 import path from 'node:path';
 import {
   AppInfo,
   ChatSendPayload,
   ModelId,
   Settings,
+  WakeState,
 } from '../shared/types';
 import {
   addMemory,
@@ -22,6 +23,8 @@ import {
   speakText,
   stopSpeaking,
 } from './voice';
+import { getWakeState, initWake, startWake, stopWake } from './wake';
+import { makeTrayIconPng } from './icon';
 
 const APP_NAME = 'Aira Desktop';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -29,6 +32,7 @@ const isDev = !!process.env.VITE_DEV_SERVER_URL;
 app.setName(APP_NAME);
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
 const controllers = new Map<string, AbortController>();
 
 function resolveRendererFile(): string {
@@ -37,12 +41,14 @@ function resolveRendererFile(): string {
 }
 
 function createWindow(): void {
+  const icon = nativeImage.createFromBuffer(makeTrayIconPng(64));
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 780,
     minWidth: 900,
     minHeight: 620,
     title: APP_NAME,
+    icon,
     backgroundColor: '#0b1220',
     show: false,
     autoHideMenuBar: true,
@@ -58,6 +64,9 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
   });
+
+  mainWindow.on('show', () => updateTrayMenu());
+  mainWindow.on('hide', () => updateTrayMenu());
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
@@ -84,9 +93,93 @@ function createWindow(): void {
   });
 }
 
+function showWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function toggleWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isVisible()) mainWindow.hide();
+  else showWindow();
+  updateTrayMenu();
+}
+
+function createTray(): void {
+  if (tray) return;
+  try {
+    const image = nativeImage.createFromBuffer(makeTrayIconPng(32));
+    tray = new Tray(image);
+    tray.setToolTip(APP_NAME);
+    tray.on('click', () => toggleWindow());
+    tray.on('double-click', () => showWindow());
+    updateTrayMenu();
+  } catch {
+    // Tray is a convenience. The app keeps working without it.
+    tray = null;
+  }
+}
+
+function updateTrayMenu(): void {
+  if (!tray) return;
+  const wakeOn = loadSettings().wakeWord;
+  const visible = !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible();
+  const menu = Menu.buildFromTemplate([
+    { label: visible ? 'Hide Aira' : 'Show Aira', click: () => toggleWindow() },
+    { type: 'separator' },
+    {
+      label: "Listen for 'hey aira'",
+      type: 'checkbox',
+      checked: wakeOn,
+      click: (item) => {
+        const saved = saveSettings({ wakeWord: item.checked });
+        if (saved.wakeWord) startWake();
+        else stopWake(false);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('settings:changed', saved);
+        }
+        updateTrayMenu();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit Aira',
+      click: () => {
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function onWakeDetected(text: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  // Bring the window to the front, even when it was hidden in the tray.
+  mainWindow.setAlwaysOnTop(true);
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.setAlwaysOnTop(false);
+  updateTrayMenu();
+  if (!mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send('wake:detected', { text });
+  }
+}
+
 function registerIpc(): void {
   ipcMain.handle('settings:get', () => loadSettings());
-  ipcMain.handle('settings:save', (_e, next: Partial<Settings>) => saveSettings(next || {}));
+  ipcMain.handle('settings:save', (_e, next: Partial<Settings>) => {
+    const prev = loadSettings();
+    const saved = saveSettings(next || {});
+    if (saved.wakeWord !== prev.wakeWord) {
+      if (saved.wakeWord) startWake();
+      else stopWake(false);
+    }
+    updateTrayMenu();
+    return saved;
+  });
 
   ipcMain.handle('memory:list', () => listMemories());
   ipcMain.handle('memory:add', (_e, text: string) => addMemory(String(text || '')));
@@ -102,6 +195,12 @@ function registerIpc(): void {
   ipcMain.handle('gemini:list-models', (_e, apiKey: string) =>
     listGeminiModels(String(apiKey || '')),
   );
+
+  ipcMain.handle('wake:state', () => getWakeState());
+  ipcMain.handle('wake:set', (_e, enabled: boolean): WakeState => {
+    if (enabled) return startWake();
+    return stopWake(false);
+  });
 
   ipcMain.handle('chat:send', (event, payload: ChatSendPayload) => {
     if (!payload || typeof payload.id !== 'string') return;
@@ -140,22 +239,37 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    showWindow();
   });
 
   app.whenReady().then(() => {
+    initWake({
+      onState: (s) => {
+        updateTrayMenu();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('wake:state', s);
+        }
+      },
+      onDetect: (text) => onWakeDetected(text),
+    });
     registerIpc();
     createWindow();
+    createTray();
+    if (loadSettings().wakeWord) {
+      startWake();
+    }
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
   });
 
+  app.on('before-quit', () => {
+    stopWake(false);
+  });
+
   app.on('window-all-closed', () => {
     stopSpeaking();
+    stopWake(false);
     app.quit();
   });
 }

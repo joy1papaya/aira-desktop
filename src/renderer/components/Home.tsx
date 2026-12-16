@@ -1,14 +1,23 @@
 import type { ChatMessage, Language, Settings } from '../../shared/types';
+import Avatar, { AvatarState } from './Avatar';
 import MicButton from './MicButton';
 
 interface Props {
   settings: Settings;
   messages: ChatMessage[];
   listening: boolean;
+  avatarState: AvatarState;
   onListen: () => void;
   onPrompt: (text: string) => void;
   onOpenChat: () => void;
 }
+
+const AVATAR_CAPTION: Record<AvatarState, string> = {
+  idle: 'Aira is ready',
+  listening: 'Listening...',
+  thinking: 'Thinking...',
+  speaking: 'Speaking...',
+};
 
 const GREETINGS: Record<Language, { title: string; sub: string }> = {
   english: {
@@ -31,7 +40,7 @@ const CHIPS: Record<Language, string[]> = {
   hindi: ['मेरा दिन प्लान करो', 'एक विनम्र ईमेल लिखो', 'आसान शब्दों में समझाओ', '5 नए आइडिया दो'],
 };
 
-export default function Home({ settings, messages, listening, onListen, onPrompt, onOpenChat }: Props) {
+export default function Home({ settings, messages, listening, avatarState, onListen, onPrompt, onOpenChat }: Props) {
   const g = GREETINGS[settings.language] || GREETINGS.english;
   const chips = CHIPS[settings.language] || CHIPS.english;
   const recent = messages.filter((m) => m.content.trim().length > 0).slice(-4).reverse();
@@ -44,7 +53,15 @@ export default function Home({ settings, messages, listening, onListen, onPrompt
           <h1>{g.title}</h1>
           <p>{g.sub}</p>
         </div>
-        <MicButton onClick={onListen} listening={listening} big label="Tap to talk" />
+        <div className="hero-right">
+          <div className="avatar-wrap">
+            <Avatar state={avatarState} size={148} />
+            <div className="avatar-caption" role="status">
+              {AVATAR_CAPTION[avatarState]}
+            </div>
+          </div>
+          <MicButton onClick={onListen} listening={listening} big label="Tap to talk" />
+        </div>
       </div>
 
       {!hasKey && (

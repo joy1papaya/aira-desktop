@@ -56,7 +56,7 @@ const STT_SCRIPT = [
   '}',
 ].join('\n');
 
-function scriptPath(name: string, content: string): string {
+export function scriptPath(name: string, content: string): string {
   const dir = path.join(app.getPath('userData'), 'ps-scripts');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);

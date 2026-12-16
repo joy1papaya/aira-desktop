@@ -5,11 +5,13 @@ import type {
   ModelId,
   Settings as SettingsType,
   Theme,
+  WakeState,
 } from '../../shared/types';
 
 interface Props {
   settings: SettingsType;
   onSave: (patch: Partial<SettingsType>) => Promise<SettingsType>;
+  wake: WakeState;
 }
 
 interface Status {
@@ -40,7 +42,7 @@ function loadCachedModels(): GeminiModel[] {
   }
 }
 
-export default function Settings({ settings, onSave }: Props) {
+export default function Settings({ settings, onSave, wake }: Props) {
   const [keyDraft, setKeyDraft] = useState(settings.apiKey);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -234,6 +236,40 @@ export default function Settings({ settings, onSave }: Props) {
       </div>
 
       <div className="card toggles">
+        <div className="toggle-row">
+          <div>
+            <div className="label no-margin">Listen for 'hey aira'</div>
+            <div className="muted small">
+              Runs in the background with Windows speech recognition. Say "hey aira" or "aira"
+              to open Aira and ask your question. Uses the microphone while it is on.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.wakeWord}
+            aria-label="Listen for 'hey aira'"
+            className={'switch' + (settings.wakeWord ? ' on' : '')}
+            onClick={() => void onSave({ wakeWord: !settings.wakeWord })}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        {settings.wakeWord && (
+          <div className={'status ' + (wake.active ? 'ok' : wake.error ? 'bad' : '')} role="status">
+            {wake.active
+              ? "\u2713 Listening for 'hey aira'"
+              : wake.error
+                ? '\u2715 Wake word cannot work on this PC: ' + wake.error
+                : 'Starting wake word listener...'}
+          </div>
+        )}
+        {!settings.wakeWord && wake.error && (
+          <div className="status bad" role="status">
+            {'\u2715 Wake word cannot work on this PC: ' + wake.error}
+          </div>
+        )}
+
         <div className="toggle-row">
           <div>
             <div className="label no-margin">Speak replies out loud</div>

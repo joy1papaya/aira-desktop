@@ -64,6 +64,8 @@ export function loadSettings(): Settings {
         ? raw.speakReplies
         : DEFAULT_SETTINGS.speakReplies,
     theme: isTheme(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme,
+    wakeWord:
+      typeof raw.wakeWord === 'boolean' ? raw.wakeWord : DEFAULT_SETTINGS.wakeWord,
   };
 }
 
@@ -76,6 +78,8 @@ export function saveSettings(next: Partial<Settings>): Settings {
     speakReplies:
       typeof next.speakReplies === 'boolean' ? next.speakReplies : current.speakReplies,
     theme: isTheme(next.theme) ? next.theme : current.theme,
+    wakeWord:
+      typeof next.wakeWord === 'boolean' ? next.wakeWord : current.wakeWord,
   };
   writeJson('settings.json', merged);
   return merged;

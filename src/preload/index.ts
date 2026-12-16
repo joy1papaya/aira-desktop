@@ -7,6 +7,8 @@ import type {
   ChatSendPayload,
   ModelId,
   Settings,
+  WakeDetectedEvent,
+  WakeState,
 } from '../shared/types';
 
 function subscribe<T>(channel: string, cb: (e: T) => void): () => void {
@@ -19,6 +21,7 @@ const api: AiraApi = {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     save: (settings: Settings) => ipcRenderer.invoke('settings:save', settings),
+    onChanged: (cb: (s: Settings) => void) => subscribe('settings:changed', cb),
   },
   memory: {
     list: () => ipcRenderer.invoke('memory:list'),
@@ -43,6 +46,12 @@ const api: AiraApi = {
   testKey: (apiKey: string, model: ModelId) =>
     ipcRenderer.invoke('gemini:test', apiKey, model),
   listModels: (apiKey: string) => ipcRenderer.invoke('gemini:list-models', apiKey),
+  wake: {
+    state: () => ipcRenderer.invoke('wake:state'),
+    set: (enabled: boolean) => ipcRenderer.invoke('wake:set', enabled),
+    onState: (cb: (s: WakeState) => void) => subscribe('wake:state', cb),
+    onDetected: (cb: (e: WakeDetectedEvent) => void) => subscribe('wake:detected', cb),
+  },
   app: {
     info: () => ipcRenderer.invoke('app:info'),
   },

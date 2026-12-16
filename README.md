@@ -30,7 +30,7 @@ npm run dist
 ```
 
 This runs `electron-builder` with the NSIS target (x64, per-user, no admin needed).
-The installer is written to `dist/Aira-Desktop-Setup-0.1.1.exe`.
+The installer is written to `dist/Aira-Desktop-Setup-0.2.0.exe`.
 A portable unpacked folder build is also available:
 
 ```bash
@@ -62,4 +62,9 @@ Chat history is kept in the app's local storage.
   recognition (`System.Speech`). Windows 11 may need the speech language pack for your language.
 - Text to speech: Windows voices through `System.Speech` (PowerShell), with browser
   `speechSynthesis` as fallback.
+- Wake word: off by default. Turn on "Listen for 'hey aira'" in Settings. The app then runs a
+  hidden Windows speech recognition loop in PowerShell while it is open. Say "hey aira" (or
+  "aira") to bring the window up and start listening for your question. If Windows speech
+  recognition is not available, the app shows that status and keeps working.
+- Tray: right-click the tray icon to show or hide the window, toggle the wake word, or quit.
 - If a voice feature is not available on a PC, the app shows a message and keeps working.

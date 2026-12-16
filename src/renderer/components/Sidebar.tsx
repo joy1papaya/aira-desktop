@@ -1,9 +1,12 @@
+import type { WakeState } from '../../shared/types';
+
 export type Screen = 'home' | 'chat' | 'memory' | 'settings' | 'about';
 
 interface Props {
   screen: Screen;
   onNavigate: (screen: Screen) => void;
   version: string;
+  wake: WakeState;
 }
 
 const ITEMS: { id: Screen; label: string; icon: string }[] = [
@@ -34,7 +37,12 @@ const ITEMS: { id: Screen; label: string; icon: string }[] = [
   },
 ];
 
-export default function Sidebar({ screen, onNavigate, version }: Props) {
+export default function Sidebar({ screen, onNavigate, version, wake }: Props) {
+  const wakeText = wake.active
+    ? "Listening for 'hey aira'"
+    : wake.error
+      ? 'Wake word not available'
+      : 'Starting wake word...';
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -65,6 +73,16 @@ export default function Sidebar({ screen, onNavigate, version }: Props) {
       </nav>
 
       <div className="sidebar-foot">
+        {wake.enabled && (
+          <div
+            className={'wake-pill' + (wake.active ? ' on' : ' off')}
+            role="status"
+            title={wake.error || "Say 'hey aira' to wake Aira"}
+          >
+            <span className="wake-dot" aria-hidden="true" />
+            <span>{wakeText}</span>
+          </div>
+        )}
         <div className="pill-free">Free · Local · No sign in</div>
         <div className="version">v{version}</div>
       </div>
