@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
 import path from 'node:path';
 import {
   AppInfo,
@@ -27,6 +27,7 @@ import {
 import { getWakeState, initWake, startWake, stopWake } from './wake';
 import { makeTrayIconPng } from './icon';
 import { checkForUpdates, downloadUpdate, getUpdateState, initUpdater } from './updater';
+import { runLocalSkill } from './skills';
 
 const APP_NAME = 'Aira Desktop';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -34,6 +35,7 @@ const isDev = !!process.env.VITE_DEV_SERVER_URL;
 app.setName(APP_NAME);
 
 let mainWindow: BrowserWindow | null = null;
+let floatingWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 const controllers = new Map<string, AbortController>();
 
@@ -45,15 +47,15 @@ function resolveRendererFile(): string {
 function createWindow(): void {
   const icon = nativeImage.createFromBuffer(makeTrayIconPng(64));
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 780,
-    minWidth: 900,
-    minHeight: 620,
+    width: 1360,
+    height: 880,
+    minWidth: 1060,
+    minHeight: 680,
     title: APP_NAME,
     icon,
-    backgroundColor: '#0b1220',
+    frame: false,
+    backgroundColor: '#050b12',
     show: false,
-    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
@@ -71,7 +73,7 @@ function createWindow(): void {
   mainWindow.on('hide', () => updateTrayMenu());
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) shell.openExternal(url);
+    if (url.startsWith('https://') || url.startsWith('http://')) shell.openExternal(url);
     return { action: 'deny' };
   });
 
@@ -92,7 +94,62 @@ function createWindow(): void {
       }
     }
     controllers.clear();
+    if (floatingWindow && !floatingWindow.isDestroyed()) {
+      floatingWindow.close();
+    }
   });
+}
+
+// ---------- Floating mini bubble (always on top) ----------
+
+function createFloatingWindow(): void {
+  if (floatingWindow && !floatingWindow.isDestroyed()) return;
+  try {
+    const work = screen.getPrimaryDisplay().workArea;
+    const width = 140;
+    const height = 168;
+    floatingWindow = new BrowserWindow({
+      width,
+      height,
+      x: work.x + work.width - width - 24,
+      y: work.y + work.height - height - 24,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      show: false,
+      backgroundColor: '#00000000',
+      title: 'Aira Floating',
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload', 'index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+      },
+    });
+    floatingWindow.setAlwaysOnTop(true, 'floating');
+    floatingWindow.once('ready-to-show', () => floatingWindow?.showInactive());
+    floatingWindow.on('closed', () => {
+      floatingWindow = null;
+    });
+    floatingWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    if (isDev) {
+      floatingWindow.loadURL((process.env.VITE_DEV_SERVER_URL as string) + '?floating=1');
+    } else {
+      floatingWindow.loadFile(resolveRendererFile(), { query: { floating: '1' } });
+    }
+  } catch {
+    floatingWindow = null;
+  }
+}
+
+function updateFloatingWindow(enabled: boolean): void {
+  if (enabled) createFloatingWindow();
+  else if (floatingWindow && !floatingWindow.isDestroyed()) floatingWindow.close();
 }
 
 function showWindow(): void {
@@ -126,7 +183,7 @@ function createTray(): void {
 
 function updateTrayMenu(): void {
   if (!tray) return;
-  const wakeOn = loadSettings().wakeWord;
+  const settings = loadSettings();
   const visible = !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible();
   const menu = Menu.buildFromTemplate([
     { label: visible ? 'Hide Aira' : 'Show Aira', click: () => toggleWindow() },
@@ -134,11 +191,24 @@ function updateTrayMenu(): void {
     {
       label: "Listen for 'hey aira'",
       type: 'checkbox',
-      checked: wakeOn,
+      checked: settings.wakeWord,
       click: (item) => {
         const saved = saveSettings({ wakeWord: item.checked });
         if (saved.wakeWord) startWake();
         else stopWake(false);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('settings:changed', saved);
+        }
+        updateTrayMenu();
+      },
+    },
+    {
+      label: 'Floating bubble',
+      type: 'checkbox',
+      checked: settings.floating,
+      click: (item) => {
+        const saved = saveSettings({ floating: item.checked });
+        updateFloatingWindow(saved.floating);
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('settings:changed', saved);
         }
@@ -179,8 +249,29 @@ function registerIpc(): void {
       if (saved.wakeWord) startWake();
       else stopWake(false);
     }
+    if (saved.floating !== prev.floating) {
+      updateFloatingWindow(saved.floating);
+    }
     updateTrayMenu();
     return saved;
+  });
+
+  ipcMain.handle('win:minimize', () => {
+    mainWindow?.minimize();
+  });
+  ipcMain.handle('win:toggle-maximize', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.handle('win:close', () => {
+    mainWindow?.close();
+  });
+  ipcMain.handle('win:show-and-listen', () => {
+    showWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('floating:listen');
+    }
   });
 
   ipcMain.handle('memory:list', () => listMemories());
@@ -208,11 +299,40 @@ function registerIpc(): void {
     return stopWake(false);
   });
 
-  ipcMain.handle('chat:send', (event, payload: ChatSendPayload) => {
+  ipcMain.handle('chat:send', async (event, payload: ChatSendPayload) => {
     if (!payload || typeof payload.id !== 'string') return;
+    const settings = loadSettings();
+    const memories = listMemories();
+
+    // Local skills run on this PC before Gemini is asked.
+    const last = [...(payload.messages || [])]
+      .reverse()
+      .find((m) => m && m.role === 'user' && typeof m.content === 'string');
+    if (last) {
+      try {
+        const reply = await runLocalSkill(last.content, settings, {
+          openUrl: (url) => {
+            void shell.openExternal(url);
+          },
+          addMemory: (text) => {
+            addMemory(text);
+          },
+        });
+        if (reply) {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('chat:chunk', { id: payload.id, text: reply });
+            event.sender.send('chat:done', { id: payload.id, aborted: false });
+          }
+          return;
+        }
+      } catch {
+        // A skill failure must never block the chat. Fall through to Gemini.
+      }
+    }
+
     const ctx = {
-      settings: loadSettings(),
-      memories: listMemories(),
+      settings,
+      memories,
       controllers,
     };
     void streamGeminiChat(event.sender, payload, ctx);
@@ -266,8 +386,12 @@ if (!gotLock) {
     registerIpc();
     createWindow();
     createTray();
-    if (loadSettings().wakeWord) {
+    const startSettings = loadSettings();
+    if (startSettings.wakeWord) {
       startWake();
+    }
+    if (startSettings.floating) {
+      setTimeout(() => updateFloatingWindow(true), 1200);
     }
     // Quiet background check a few seconds after start. Errors only go to logs/update.log.
     setTimeout(() => {

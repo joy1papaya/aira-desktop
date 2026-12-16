@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- New dark dashboard with three columns: Your World, the hologram avatar and the Visual Hub.
+- Hologram avatar from your three face images, with voice states and glow settings in Character.
+- New top bar with Floating bubble, Awareness, theme dot and window buttons.
+- New Skills screen with working local tools (time, date, calculate, open site, remember this).
+
 ## 0.3.0
 
 - Aira now tells you when a new version is ready and installs it with one click.

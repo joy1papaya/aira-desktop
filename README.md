@@ -37,7 +37,7 @@ GH_TOKEN=<token> npm run dist -- --publish always
 ```
 
 The update feed is set in `package.json` (`build.publish`): GitHub repo `joy1papaya/aira-desktop`.
-The installer is written to `dist/Aira-Desktop-Setup-0.3.0.exe`.
+The installer is written to `dist/Aira-Desktop-Setup-0.4.0.exe`.
 A portable unpacked folder build is also available:
 
 ```bash
@@ -49,7 +49,7 @@ npm run dist:portable   # writes dist/win-unpacked/Aira Desktop.exe
 ```
 src/main       Electron main process: window, IPC, Gemini streaming, Windows speech, local store
 src/preload    Safe bridge exposed to the renderer as window.aira
-src/renderer   React UI: Home, Chat, Memory, Settings, About
+src/renderer   React UI: dashboard (Home), Memory, Skills, Character, Settings, About
 src/shared     Shared TypeScript types
 ```
 
@@ -57,7 +57,7 @@ src/shared     Shared TypeScript types
 
 Stored in `%APPDATA%/Aira Desktop`:
 
-- `settings.json` - API key, model, language, voice and theme
+- `settings.json` - API key, model, language, voice, theme, character, glow and skills
 - `memories.json` - memory notes sent as chat context
 - `ps-scripts/` - small PowerShell helpers for Windows voices and speech recognition
 

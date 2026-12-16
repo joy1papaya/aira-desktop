@@ -3,10 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
+  CharacterLook,
   DEFAULT_SETTINGS,
+  DEFAULT_SKILLS,
+  GlowColor,
   Settings,
   MemoryNote,
   Language,
+  SkillsState,
   Theme,
 } from '../shared/types';
 
@@ -52,6 +56,28 @@ function isTheme(v: unknown): v is Theme {
   return v === 'dark' || v === 'light';
 }
 
+function isCharacter(v: unknown): v is CharacterLook {
+  return v === 'long' || v === 'bob' || v === 'veil';
+}
+
+function isGlow(v: unknown): v is GlowColor {
+  return v === 'cyan' || v === 'ice' || v === 'emerald' || v === 'violet';
+}
+
+function readStrength(v: unknown, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+function readSkills(v: unknown, fallback: SkillsState): SkillsState {
+  const raw = v && typeof v === 'object' ? (v as Partial<SkillsState>) : {};
+  const out: SkillsState = { ...fallback };
+  for (const key of Object.keys(DEFAULT_SKILLS) as (keyof SkillsState)[]) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key] as boolean;
+  }
+  return out;
+}
+
 
 export function loadSettings(): Settings {
   const raw = readJson<Partial<Settings>>('settings.json', {});
@@ -70,6 +96,13 @@ export function loadSettings(): Settings {
       typeof raw.dismissedUpdateVersion === 'string'
         ? raw.dismissedUpdateVersion.trim()
         : DEFAULT_SETTINGS.dismissedUpdateVersion,
+    floating: typeof raw.floating === 'boolean' ? raw.floating : DEFAULT_SETTINGS.floating,
+    awareness:
+      typeof raw.awareness === 'boolean' ? raw.awareness : DEFAULT_SETTINGS.awareness,
+    character: isCharacter(raw.character) ? raw.character : DEFAULT_SETTINGS.character,
+    glowColor: isGlow(raw.glowColor) ? raw.glowColor : DEFAULT_SETTINGS.glowColor,
+    glowStrength: readStrength(raw.glowStrength, DEFAULT_SETTINGS.glowStrength),
+    skills: readSkills(raw.skills, DEFAULT_SETTINGS.skills),
   };
 }
 
@@ -88,6 +121,12 @@ export function saveSettings(next: Partial<Settings>): Settings {
       typeof next.dismissedUpdateVersion === 'string'
         ? next.dismissedUpdateVersion.trim()
         : current.dismissedUpdateVersion,
+    floating: typeof next.floating === 'boolean' ? next.floating : current.floating,
+    awareness: typeof next.awareness === 'boolean' ? next.awareness : current.awareness,
+    character: isCharacter(next.character) ? next.character : current.character,
+    glowColor: isGlow(next.glowColor) ? next.glowColor : current.glowColor,
+    glowStrength: readStrength(next.glowStrength, current.glowStrength),
+    skills: readSkills(next.skills, current.skills),
   };
   writeJson('settings.json', merged);
   return merged;

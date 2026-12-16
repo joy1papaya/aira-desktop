@@ -59,6 +59,13 @@ const api: AiraApi = {
     download: () => ipcRenderer.invoke('update:download'),
     onState: (cb: (s: UpdateState) => void) => subscribe('update:state', cb),
   },
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    toggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
+    close: () => ipcRenderer.invoke('win:close'),
+    showAndListen: () => ipcRenderer.invoke('win:show-and-listen'),
+    onListen: (cb: () => void) => subscribe<void>('floating:listen', () => cb()),
+  },
   app: {
     info: () => ipcRenderer.invoke('app:info'),
   },

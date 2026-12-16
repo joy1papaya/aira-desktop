@@ -16,6 +16,31 @@ export interface MemoryNote {
 
 export type Language = 'hinglish' | 'hindi' | 'english';
 export type Theme = 'dark' | 'light';
+export type CharacterLook = 'long' | 'bob' | 'veil';
+export type GlowColor = 'cyan' | 'ice' | 'emerald' | 'violet';
+
+export interface SkillsState {
+  time: boolean;
+  date: boolean;
+  calculate: boolean;
+  openSite: boolean;
+  remember: boolean;
+}
+
+export const DEFAULT_SKILLS: SkillsState = {
+  time: true,
+  date: true,
+  calculate: true,
+  openSite: true,
+  remember: true,
+};
+
+export const GLOW_COLORS: Record<GlowColor, string> = {
+  cyan: '#2de2e6',
+  ice: '#9be7ff',
+  emerald: '#34d399',
+  violet: '#a78bfa',
+};
 export type ModelId = string;
 
 export interface GeminiModel {
@@ -37,6 +62,12 @@ export interface Settings {
   theme: Theme;
   wakeWord: boolean;
   dismissedUpdateVersion: string;
+  floating: boolean;
+  awareness: boolean;
+  character: CharacterLook;
+  glowColor: GlowColor;
+  glowStrength: number;
+  skills: SkillsState;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -47,6 +78,12 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   wakeWord: false,
   dismissedUpdateVersion: '',
+  floating: false,
+  awareness: true,
+  character: 'long',
+  glowColor: 'cyan',
+  glowStrength: 60,
+  skills: DEFAULT_SKILLS,
 };
 
 export type UpdateStatus =
@@ -168,6 +205,13 @@ export interface AiraApi {
     check(): Promise<UpdateState>;
     download(): Promise<UpdateState>;
     onState(cb: (s: UpdateState) => void): () => void;
+  };
+  win: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+    showAndListen(): Promise<void>;
+    onListen(cb: () => void): () => void;
   };
   app: {
     info(): Promise<AppInfo>;

@@ -9,16 +9,18 @@ import type {
   UpdateState,
   WakeState,
 } from '../shared/types';
-import type { AvatarState } from './components/Avatar';
+import type { AvatarState } from './components/AvatarHolo';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { getChangesForVersion } from '../shared/changelog';
-import UpdateBar from './components/UpdateBar';
-import Sidebar, { Screen } from './components/Sidebar';
-import Home from './components/Home';
-import Chat from './components/Chat';
+import type { Screen } from './screen';
+import TopBar from './components/TopBar';
+import Dashboard from './components/Dashboard';
 import Memory from './components/Memory';
+import Skills from './components/Skills';
+import Character from './components/Character';
 import SettingsScreen from './components/Settings';
 import About from './components/About';
+import UpdateBar from './components/UpdateBar';
 import { hasWebSpeech, listenOnce, speakReply, stopSpeaking } from './lib/voice';
 
 const HISTORY_KEY = 'aira.history.v1';
@@ -108,7 +110,7 @@ export default function App() {
     };
   }, []);
 
-  // ---- settings changed from the tray menu ----
+  // ---- settings changed from the tray menu or the floating bubble ----
   useEffect(() => {
     if (!window.aira?.settings?.onChanged) return;
     return window.aira.settings.onChanged((s) => {
@@ -221,7 +223,7 @@ export default function App() {
     const text = rawText.trim();
     if (!text || streamingRef.current) return;
     if (!settingsRef.current.apiKey.trim()) {
-      setScreen('chat');
+      setScreen('home');
       return;
     }
     stopSpeaking();
@@ -318,11 +320,11 @@ export default function App() {
       if (mode === 'home') {
         if (!settingsRef.current.apiKey.trim()) {
           setDraft(text);
-          setScreen('chat');
+          setScreen('home');
           showToast('warn', 'Add your Gemini API key in Settings first. Your words are in the chat box.');
           return;
         }
-        setScreen('chat');
+        setScreen('home');
         void sendMessage(text);
       } else {
         setDraft((d) => (d ? d + ' ' : '') + text);
@@ -338,7 +340,7 @@ export default function App() {
       const heard = (e?.text || '').trim();
       stopSpeaking();
       setSpeaking(false);
-      setScreen('chat');
+      setScreen('home');
       if (!settingsRef.current.apiKey.trim()) {
         showToast(
           'warn',
@@ -356,11 +358,24 @@ export default function App() {
     });
   }, [handleListen, showToast]);
 
+  // ---- floating bubble clicked: open the dashboard and listen ----
+  useEffect(() => {
+    if (!window.aira?.win?.onListen) return;
+    return window.aira.win.onListen(() => {
+      setScreen('home');
+      if (!settingsRef.current.apiKey.trim()) {
+        showToast('warn', 'Add your Gemini API key in Settings to chat.');
+        return;
+      }
+      void handleListen('home');
+    });
+  }, [handleListen, showToast]);
+
   // ---- quick prompts ----
   const handlePrompt = useCallback(
     (text: string) => {
       setDraft('');
-      setScreen('chat');
+      setScreen('home');
       void sendMessage(text);
     },
     [sendMessage],
@@ -368,7 +383,7 @@ export default function App() {
 
   const navigate = useCallback((next: Screen) => {
     setScreen(next);
-    if (next !== 'chat') {
+    if (next !== 'home') {
       stopSpeaking();
       setSpeaking(false);
     }
@@ -413,9 +428,21 @@ export default function App() {
         : 'idle';
 
   return (
-    <div className="app">
-      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.3.0'} wake={wakeState} />
-      <main className="main">
+    <div className="app app-shell">
+      <TopBar
+        version={appInfo?.version ?? '0.4.0'}
+        screen={screen}
+        onHome={() => navigate('home')}
+        theme={settings.theme}
+        onToggleTheme={() => void updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+        floating={settings.floating}
+        onToggleFloating={() => void updateSettings({ floating: !settings.floating })}
+        awareness={settings.awareness}
+        onToggleAwareness={() => void updateSettings({ awareness: !settings.awareness })}
+        wake={wakeState}
+      />
+
+      <div className="app-body">
         {showUpdateBar && (
           <UpdateBar
             version={updateVersion}
@@ -430,21 +457,13 @@ export default function App() {
             onDismiss={dismissUpdate}
           />
         )}
+
         {screen === 'home' && (
-          <Home
+          <Dashboard
             settings={settings}
-            messages={messages}
-            listening={listening}
+            memories={memories}
             avatarState={avatarState}
-            onListen={() => void handleListen('home')}
-            onPrompt={handlePrompt}
-            onOpenChat={() => setScreen('chat')}
-          />
-        )}
-        {screen === 'chat' && (
-          <Chat
             messages={messages}
-            avatarState={avatarState}
             streaming={streaming}
             streamingId={streamingId}
             error={chatError}
@@ -456,31 +475,42 @@ export default function App() {
             onStop={stopStreaming}
             onClear={clearHistory}
             onCopy={(text) => void copyText(text)}
-            onListen={() => void handleListen('chat')}
+            onListen={() => void handleListen('home')}
             onGoSettings={() => setScreen('settings')}
+            onPrompt={handlePrompt}
+            onNavigate={navigate}
+            onAddMemory={addMemory}
+            onRemoveMemory={removeMemory}
           />
         )}
-        {screen === 'memory' && (
-          <Memory
-            memories={memories}
-            onAdd={addMemory}
-            onUpdate={updateMemory}
-            onRemove={removeMemory}
-          />
+
+        {screen !== 'home' && (
+          <div className="screen-area">
+            {screen === 'memory' && (
+              <Memory
+                memories={memories}
+                onAdd={addMemory}
+                onUpdate={updateMemory}
+                onRemove={removeMemory}
+              />
+            )}
+            {screen === 'skills' && <Skills settings={settings} onSave={updateSettings} />}
+            {screen === 'character' && <Character settings={settings} onSave={updateSettings} />}
+            {screen === 'settings' && (
+              <SettingsScreen settings={settings} onSave={updateSettings} wake={wakeState} />
+            )}
+            {screen === 'about' && (
+              <About
+                info={appInfo}
+                tts={ttsInfo}
+                hasWebSpeech={hasWebSpeech()}
+                update={updateInfo}
+                onCheckUpdates={() => void checkUpdates()}
+              />
+            )}
+          </div>
         )}
-        {screen === 'settings' && (
-          <SettingsScreen settings={settings} onSave={updateSettings} wake={wakeState} />
-        )}
-        {screen === 'about' && (
-          <About
-            info={appInfo}
-            tts={ttsInfo}
-            hasWebSpeech={hasWebSpeech()}
-            update={updateInfo}
-            onCheckUpdates={() => void checkUpdates()}
-          />
-        )}
-      </main>
+      </div>
 
       {toast && (
         <div className={'toast ' + toast.kind} role="status">
