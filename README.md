@@ -30,7 +30,14 @@ npm run dist
 ```
 
 This runs `electron-builder` with the NSIS target (x64, per-user, no admin needed).
-The installer is written to `dist/Aira-Desktop-Setup-0.2.0.exe`.
+To also publish the installer, `latest.yml` and blockmap to a GitHub release:
+
+```bash
+GH_TOKEN=<token> npm run dist -- --publish always
+```
+
+The update feed is set in `package.json` (`build.publish`): GitHub repo `joy1papaya/aira-desktop`.
+The installer is written to `dist/Aira-Desktop-Setup-0.3.0.exe`.
 A portable unpacked folder build is also available:
 
 ```bash
@@ -67,4 +74,8 @@ Chat history is kept in the app's local storage.
   "aira") to bring the window up and start listening for your question. If Windows speech
   recognition is not available, the app shows that status and keeps working.
 - Tray: right-click the tray icon to show or hide the window, toggle the wake word, or quit.
+- Updates: the installed app checks the GitHub release feed shortly after start. If a newer
+  version is there, an update bar shows at the top with the changes. `Update now` downloads and
+  installs it. `Later` or the X hides the bar for that version. If the feed is not reachable,
+  nothing shows; details go to `%APPDATA%/Aira Desktop/logs/update.log`.
 - If a voice feature is not available on a PC, the app shows a message and keeps working.

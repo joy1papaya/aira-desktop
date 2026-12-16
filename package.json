@@ -1,11 +1,15 @@
 {
   "name": "aira-desktop",
   "productName": "Aira Desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Aira Desktop - a free, local-first Windows desktop AI assistant.",
   "author": "Aira Desktop",
   "license": "MIT",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joy1papaya/aira-desktop.git"
+  },
   "main": "dist-electron/main/index.js",
   "scripts": {
     "build:main": "tsc -p tsconfig.node.json",
@@ -16,7 +20,9 @@
     "dist": "npm run build && electron-builder --win nsis --x64",
     "dist:portable": "npm run build && electron-builder --win dir --x64"
   },
-  "dependencies": {},
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
@@ -46,6 +52,14 @@
       "package.json"
     ],
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "joy1papaya",
+        "repo": "aira-desktop",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [
         {

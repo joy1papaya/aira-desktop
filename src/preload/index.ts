@@ -7,6 +7,7 @@ import type {
   ChatSendPayload,
   ModelId,
   Settings,
+  UpdateState,
   WakeDetectedEvent,
   WakeState,
 } from '../shared/types';
@@ -51,6 +52,12 @@ const api: AiraApi = {
     set: (enabled: boolean) => ipcRenderer.invoke('wake:set', enabled),
     onState: (cb: (s: WakeState) => void) => subscribe('wake:state', cb),
     onDetected: (cb: (e: WakeDetectedEvent) => void) => subscribe('wake:detected', cb),
+  },
+  update: {
+    state: () => ipcRenderer.invoke('update:state'),
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    onState: (cb: (s: UpdateState) => void) => subscribe('update:state', cb),
   },
   app: {
     info: () => ipcRenderer.invoke('app:info'),

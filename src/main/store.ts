@@ -66,6 +66,10 @@ export function loadSettings(): Settings {
     theme: isTheme(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme,
     wakeWord:
       typeof raw.wakeWord === 'boolean' ? raw.wakeWord : DEFAULT_SETTINGS.wakeWord,
+    dismissedUpdateVersion:
+      typeof raw.dismissedUpdateVersion === 'string'
+        ? raw.dismissedUpdateVersion.trim()
+        : DEFAULT_SETTINGS.dismissedUpdateVersion,
   };
 }
 
@@ -80,6 +84,10 @@ export function saveSettings(next: Partial<Settings>): Settings {
     theme: isTheme(next.theme) ? next.theme : current.theme,
     wakeWord:
       typeof next.wakeWord === 'boolean' ? next.wakeWord : current.wakeWord,
+    dismissedUpdateVersion:
+      typeof next.dismissedUpdateVersion === 'string'
+        ? next.dismissedUpdateVersion.trim()
+        : current.dismissedUpdateVersion,
   };
   writeJson('settings.json', merged);
   return merged;

@@ -1,0 +1,41 @@
+export interface ChangelogEntry {
+  version: string;
+  changes: string[];
+}
+
+// Keep in step with CHANGELOG.md at the project root.
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.3.0',
+    changes: [
+      'Aira now tells you when a new version is ready and installs it with one click.',
+      'The update bar shows what changed. Close it or click Later to hide it for that version.',
+      'About now shows the current version and has a Check for updates button.',
+    ],
+  },
+  {
+    version: '0.2.0',
+    changes: [
+      'New animated robot avatar on Home and Chat that reacts to listening, thinking and speaking.',
+      'Wake word "hey aira" in Settings (off by default), using Windows speech recognition.',
+      'Tray icon to show or hide Aira, toggle the wake word, or quit.',
+    ],
+  },
+  {
+    version: '0.1.1',
+    changes: [
+      'Default chat model is now gemini-3.5-flash-lite.',
+      'Load models button in Settings fills the model list for your key.',
+      'Clearer message when a model is not available for your key.',
+    ],
+  },
+];
+
+export function getChangesForVersion(version: string): string[] {
+  const clean = String(version || '')
+    .replace(/^v/i, '')
+    .trim();
+  const entry = CHANGELOG.find((e) => e.version === clean);
+  if (entry) return entry.changes;
+  return ['Bug fixes and improvements.'];
+}

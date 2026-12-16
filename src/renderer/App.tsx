@@ -6,10 +6,13 @@ import type {
   MemoryNote,
   Settings,
   TtsInfo,
+  UpdateState,
   WakeState,
 } from '../shared/types';
 import type { AvatarState } from './components/Avatar';
 import { DEFAULT_SETTINGS } from '../shared/types';
+import { getChangesForVersion } from '../shared/changelog';
+import UpdateBar from './components/UpdateBar';
 import Sidebar, { Screen } from './components/Sidebar';
 import Home from './components/Home';
 import Chat from './components/Chat';
@@ -56,6 +59,7 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [wakeState, setWakeState] = useState<WakeState>({ enabled: false, active: false });
+  const [updateInfo, setUpdateInfo] = useState<UpdateState>({ status: 'idle', currentVersion: '' });
   const [toast, setToast] = useState<Toast | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [ttsInfo, setTtsInfo] = useState<TtsInfo | null>(null);
@@ -75,12 +79,13 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const [s, m, info, tts, wake] = await Promise.all([
+        const [s, m, info, tts, wake, upd] = await Promise.all([
           window.aira.settings.get(),
           window.aira.memory.list(),
           window.aira.app.info(),
           window.aira.voice.ttsInfo().catch(() => null),
           window.aira.wake.state().catch(() => null),
+          window.aira.update.state().catch(() => null),
         ]);
         if (cancelled) return;
         setSettings(s);
@@ -89,6 +94,7 @@ export default function App() {
         setAppInfo(info);
         setTtsInfo(tts);
         if (wake) setWakeState(wake);
+        if (upd) setUpdateInfo(upd);
       } catch (err) {
         if (!cancelled) {
           setToast({ kind: 'warn', text: 'Could not load app data: ' + (err as Error).message });
@@ -115,6 +121,12 @@ export default function App() {
   useEffect(() => {
     if (!window.aira?.wake) return;
     return window.aira.wake.onState((s) => setWakeState(s));
+  }, []);
+
+  // ---- update state from the main process ----
+  useEffect(() => {
+    if (!window.aira?.update) return;
+    return window.aira.update.onState((s) => setUpdateInfo(s));
   }, []);
 
   // ---- theme ----
@@ -362,6 +374,35 @@ export default function App() {
     }
   }, []);
 
+  // ---- updates ----
+  const updateVersion = updateInfo.version || '';
+  const showUpdateBar =
+    !!updateVersion &&
+    (updateInfo.status === 'available' ||
+      updateInfo.status === 'downloading' ||
+      updateInfo.status === 'downloaded') &&
+    settings.dismissedUpdateVersion !== updateVersion;
+
+  const dismissUpdate = useCallback(() => {
+    if (updateVersion) void updateSettings({ dismissedUpdateVersion: updateVersion });
+  }, [updateVersion, updateSettings]);
+
+  const updateNow = useCallback(() => {
+    void window.aira.update
+      .download()
+      .then((s) => setUpdateInfo(s))
+      .catch(() => undefined);
+  }, []);
+
+  const checkUpdates = useCallback(async () => {
+    try {
+      const s = await window.aira.update.check();
+      setUpdateInfo(s);
+    } catch {
+      // quiet: update errors never interrupt the app
+    }
+  }, []);
+
   const hasKey = settings.apiKey.trim().length > 0;
   const avatarState: AvatarState = listening
     ? 'listening'
@@ -373,8 +414,22 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.2.0'} wake={wakeState} />
+      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.3.0'} wake={wakeState} />
       <main className="main">
+        {showUpdateBar && (
+          <UpdateBar
+            version={updateVersion}
+            changes={
+              updateInfo.changes && updateInfo.changes.length > 0
+                ? updateInfo.changes
+                : getChangesForVersion(updateVersion)
+            }
+            status={updateInfo.status}
+            percent={updateInfo.percent ?? 0}
+            onUpdateNow={updateNow}
+            onDismiss={dismissUpdate}
+          />
+        )}
         {screen === 'home' && (
           <Home
             settings={settings}
@@ -416,7 +471,15 @@ export default function App() {
         {screen === 'settings' && (
           <SettingsScreen settings={settings} onSave={updateSettings} wake={wakeState} />
         )}
-        {screen === 'about' && <About info={appInfo} tts={ttsInfo} hasWebSpeech={hasWebSpeech()} />}
+        {screen === 'about' && (
+          <About
+            info={appInfo}
+            tts={ttsInfo}
+            hasWebSpeech={hasWebSpeech()}
+            update={updateInfo}
+            onCheckUpdates={() => void checkUpdates()}
+          />
+        )}
       </main>
 
       {toast && (

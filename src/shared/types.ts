@@ -36,6 +36,7 @@ export interface Settings {
   speakReplies: boolean;
   theme: Theme;
   wakeWord: boolean;
+  dismissedUpdateVersion: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -45,7 +46,26 @@ export const DEFAULT_SETTINGS: Settings = {
   speakReplies: false,
   theme: 'dark',
   wakeWord: false,
+  dismissedUpdateVersion: '',
 };
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  version?: string;
+  changes?: string[];
+  percent?: number;
+  message?: string;
+}
 
 export interface WakeState {
   enabled: boolean;
@@ -142,6 +162,12 @@ export interface AiraApi {
     set(enabled: boolean): Promise<WakeState>;
     onState(cb: (s: WakeState) => void): () => void;
     onDetected(cb: (e: WakeDetectedEvent) => void): () => void;
+  };
+  update: {
+    state(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    download(): Promise<UpdateState>;
+    onState(cb: (s: UpdateState) => void): () => void;
   };
   app: {
     info(): Promise<AppInfo>;

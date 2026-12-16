@@ -1,12 +1,40 @@
-import type { AppInfo, TtsInfo } from '../../shared/types';
+import type { AppInfo, TtsInfo, UpdateState } from '../../shared/types';
 
 interface Props {
   info: AppInfo | null;
   tts: TtsInfo | null;
   hasWebSpeech: boolean;
+  update: UpdateState;
+  onCheckUpdates: () => void;
 }
 
-export default function About({ info, tts, hasWebSpeech }: Props) {
+function updateText(u: UpdateState): string {
+  switch (u.status) {
+    case 'checking':
+      return 'Checking for updates...';
+    case 'not-available':
+      return 'Aira is up to date (' + (u.currentVersion || 'current version') + ').';
+    case 'available':
+      return 'Aira ' + (u.version || '') + ' is available. Click Update now at the top of the window.';
+    case 'downloading':
+      return 'Downloading Aira ' + (u.version || '') + '... ' + (u.percent ?? 0) + '%';
+    case 'downloaded':
+      return 'Update downloaded. Aira will restart and install it.';
+    case 'error':
+      return u.message || 'Could not check for updates. Check your internet connection and try again.';
+    default:
+      return u.message || '';
+  }
+}
+
+export default function About({ info, tts, hasWebSpeech, update, onCheckUpdates }: Props) {
+  const message = updateText(update);
+  const statusKind =
+    update.status === 'error'
+      ? 'bad'
+      : update.status === 'not-available' || update.status === 'downloaded' || update.status === 'available'
+        ? 'ok'
+        : '';
   return (
     <div className="screen">
       <h1>About Aira Desktop</h1>
@@ -17,8 +45,33 @@ export default function About({ info, tts, hasWebSpeech }: Props) {
         </div>
         <div>
           <div className="about-name">Aira Desktop</div>
-          <div className="muted">Version {info?.version ?? '0.2.0'}</div>
+          <div className="muted">Version {info?.version ?? '0.3.0'}</div>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="row-between">
+          <div>
+            <div className="label no-margin">Updates</div>
+            <div className="muted small">
+              Current version: {info?.version ?? '0.3.0'}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={onCheckUpdates}
+            disabled={update.status === 'checking' || update.status === 'downloading'}
+          >
+            {update.status === 'checking' ? 'Checking...' : 'Check for updates'}
+          </button>
+        </div>
+        {message && (
+          <div className={'status ' + statusKind} role="status">
+            {update.status === 'error' ? '✕ ' : update.status === 'checking' ? '' : '✓ '}
+            {message}
+          </div>
+        )}
       </div>
 
       <div className="card">

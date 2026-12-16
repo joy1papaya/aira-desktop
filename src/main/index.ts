@@ -5,6 +5,7 @@ import {
   ChatSendPayload,
   ModelId,
   Settings,
+  UpdateState,
   WakeState,
 } from '../shared/types';
 import {
@@ -25,6 +26,7 @@ import {
 } from './voice';
 import { getWakeState, initWake, startWake, stopWake } from './wake';
 import { makeTrayIconPng } from './icon';
+import { checkForUpdates, downloadUpdate, getUpdateState, initUpdater } from './updater';
 
 const APP_NAME = 'Aira Desktop';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -196,6 +198,10 @@ function registerIpc(): void {
     listGeminiModels(String(apiKey || '')),
   );
 
+  ipcMain.handle('update:state', () => getUpdateState());
+  ipcMain.handle('update:check', () => checkForUpdates(true));
+  ipcMain.handle('update:download', () => downloadUpdate());
+
   ipcMain.handle('wake:state', () => getWakeState());
   ipcMain.handle('wake:set', (_e, enabled: boolean): WakeState => {
     if (enabled) return startWake();
@@ -252,12 +258,21 @@ if (!gotLock) {
       },
       onDetect: (text) => onWakeDetected(text),
     });
+    initUpdater((s: UpdateState) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update:state', s);
+      }
+    });
     registerIpc();
     createWindow();
     createTray();
     if (loadSettings().wakeWord) {
       startWake();
     }
+    // Quiet background check a few seconds after start. Errors only go to logs/update.log.
+    setTimeout(() => {
+      void checkForUpdates(false);
+    }, 5000);
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
