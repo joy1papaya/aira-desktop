@@ -56,8 +56,7 @@
       {
         "provider": "github",
         "owner": "joy1papaya",
-        "repo": "aira-desktop",
-        "releaseType": "release"
+        "repo": "aira-desktop"
       }
     ],
     "win": {
