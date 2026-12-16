@@ -14,7 +14,7 @@ import {
   saveSettings,
   updateMemory,
 } from './store';
-import { streamGeminiChat, testGeminiKey } from './gemini';
+import { listGeminiModels, streamGeminiChat, testGeminiKey } from './gemini';
 import {
   getSttInfo,
   getTtsInfo,
@@ -97,6 +97,10 @@ function registerIpc(): void {
 
   ipcMain.handle('gemini:test', (_e, apiKey: string, model: ModelId) =>
     testGeminiKey(String(apiKey || ''), model),
+  );
+
+  ipcMain.handle('gemini:list-models', (_e, apiKey: string) =>
+    listGeminiModels(String(apiKey || '')),
   );
 
   ipcMain.handle('chat:send', (event, payload: ChatSendPayload) => {

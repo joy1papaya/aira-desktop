@@ -30,7 +30,7 @@ npm run dist
 ```
 
 This runs `electron-builder` with the NSIS target (x64, per-user, no admin needed).
-The installer is written to `dist/Aira-Desktop-Setup-0.1.0.exe`.
+The installer is written to `dist/Aira-Desktop-Setup-0.1.1.exe`.
 A portable unpacked folder build is also available:
 
 ```bash

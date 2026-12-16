@@ -42,6 +42,7 @@ const api: AiraApi = {
   },
   testKey: (apiKey: string, model: ModelId) =>
     ipcRenderer.invoke('gemini:test', apiKey, model),
+  listModels: (apiKey: string) => ipcRenderer.invoke('gemini:list-models', apiKey),
   app: {
     info: () => ipcRenderer.invoke('app:info'),
   },

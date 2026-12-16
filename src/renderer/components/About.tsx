@@ -17,7 +17,7 @@ export default function About({ info, tts, hasWebSpeech }: Props) {
         </div>
         <div>
           <div className="about-name">Aira Desktop</div>
-          <div className="muted">Version {info?.version ?? '0.1.0'}</div>
+          <div className="muted">Version {info?.version ?? '0.1.1'}</div>
         </div>
       </div>
 

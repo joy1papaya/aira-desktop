@@ -303,7 +303,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.1.0'} />
+      <Sidebar screen={screen} onNavigate={navigate} version={appInfo?.version ?? '0.1.1'} />
       <main className="main">
         {screen === 'home' && (
           <Home

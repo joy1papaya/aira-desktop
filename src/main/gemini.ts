@@ -1,7 +1,9 @@
 import type { WebContents } from 'electron';
 import {
   ChatSendPayload,
+  GeminiModel,
   Language,
+  ListModelsResult,
   MemoryNote,
   ModelId,
   Settings,
@@ -9,6 +11,10 @@ import {
 } from '../shared/types';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+function normalizeModel(model: ModelId | string): string {
+  return String(model || '').trim().replace(/^models\//, '');
+}
 
 const LANGUAGE_RULES: Record<Language, string> = {
   english:
@@ -66,8 +72,8 @@ function extractError(status: number, bodyText: string): string {
   if (status === 403) {
     return 'Google refused the request (403). The key may be restricted or the API is not enabled. ' + (detail ? 'Details: ' + detail : '');
   }
-  if (status === 404) {
-    return 'The selected model was not found for this key. ' + (detail ? 'Details: ' + detail : '');
+  if (status === 404 || /no longer available|is not found|not supported for generateContent/i.test(detail)) {
+    return 'This model is not available for your key. Pick another model in Settings. ' + (detail ? 'Details: ' + detail : '');
   }
   if (status === 429) {
     return 'Rate limit or quota reached (429). Wait a moment and try again. ' + (detail ? 'Details: ' + detail : '');
@@ -78,20 +84,93 @@ function extractError(status: number, bodyText: string): string {
   return 'Gemini error (HTTP ' + status + '): ' + (detail || 'Unknown error');
 }
 
+interface GeminiApiModel {
+  name?: string;
+  displayName?: string;
+  supportedGenerationMethods?: string[];
+}
+
+interface GeminiListResponse {
+  models?: GeminiApiModel[];
+  nextPageToken?: string;
+}
+
+export async function listGeminiModels(apiKey: string): Promise<ListModelsResult> {
+  const key = (apiKey || '').trim();
+  if (!key) return { ok: false, models: [], message: 'Enter an API key first.' };
+  try {
+    const found: GeminiModel[] = [];
+    let pageToken = '';
+    for (let page = 0; page < 10; page++) {
+      const url =
+        API_BASE +
+        '/models?pageSize=1000' +
+        (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 'x-goog-api-key': key },
+      });
+      const bodyText = await res.text();
+      if (!res.ok) {
+        return { ok: false, models: [], message: extractError(res.status, bodyText) };
+      }
+      let parsed: GeminiListResponse;
+      try {
+        parsed = JSON.parse(bodyText) as GeminiListResponse;
+      } catch {
+        return { ok: false, models: [], message: 'Google sent an unexpected reply.' };
+      }
+      for (const m of parsed.models || []) {
+        const id = normalizeModel(m.name || '');
+        const methods = m.supportedGenerationMethods || [];
+        if (!id || !id.startsWith('gemini-')) continue;
+        if (!methods.includes('generateContent')) continue;
+        found.push({ id, displayName: m.displayName || id });
+      }
+      pageToken = parsed.nextPageToken || '';
+      if (!pageToken) break;
+    }
+    const seen = new Set<string>();
+    const models = found
+      .filter((m) => {
+        if (seen.has(m.id)) return false;
+        seen.add(m.id);
+        return true;
+      })
+      .sort((a, b) => a.id.localeCompare(b.id));
+    if (models.length === 0) {
+      return {
+        ok: false,
+        models: [],
+        message: 'No chat models found for this key. Keeping the current list.',
+      };
+    }
+    return { ok: true, models };
+  } catch (err) {
+    const e = err as Error;
+    return {
+      ok: false,
+      models: [],
+      message: 'Could not reach Google. Check your internet connection. (' + e.message + ')',
+    };
+  }
+}
+
 export async function testGeminiKey(
   apiKey: string,
   model: ModelId,
 ): Promise<TestKeyResult> {
   const key = (apiKey || '').trim();
   if (!key) return { ok: false, message: 'Enter an API key first.' };
+  const modelId = normalizeModel(model) || 'gemini-3.5-flash-lite';
   try {
-    const res = await fetch(API_BASE + '/models/' + encodeURIComponent(model), {
+    const res = await fetch(API_BASE + '/models/' + encodeURIComponent(modelId), {
       method: 'GET',
       headers: { 'x-goog-api-key': key },
     });
     const bodyText = await res.text();
     if (res.ok) {
-      return { ok: true, message: 'Key works. Connected to Google Gemini (' + model + ').' };
+      return { ok: true, message: 'Key works. Connected to Google Gemini (' + modelId + ').' };
     }
     const msg = extractError(res.status, bodyText);
     if (res.status === 404) {
@@ -103,7 +182,7 @@ export async function testGeminiKey(
       if (list.ok) {
         return {
           ok: true,
-          message: 'Key works, but the model "' + model + '" was not found. Pick another model.',
+          message: 'Key works, but this model is not available for your key. Pick another model in Settings.' + ' (Model: ' + modelId + ')',
         };
       }
       const listText = await list.text();
@@ -146,6 +225,8 @@ export async function streamGeminiChat(
     return;
   }
 
+  const modelId = normalizeModel(settings.model) || 'gemini-3.5-flash-lite';
+
   const contents = (messages || [])
     .filter((m) => m && typeof m.content === 'string' && m.content.trim().length > 0)
     .map((m) => ({
@@ -166,7 +247,7 @@ export async function streamGeminiChat(
     const url =
       API_BASE +
       '/models/' +
-      encodeURIComponent(settings.model) +
+      encodeURIComponent(modelId) +
       ':streamGenerateContent?alt=sse';
     const res = await fetch(url, {
       method: 'POST',

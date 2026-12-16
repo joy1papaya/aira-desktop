@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Language, ModelId, Settings as SettingsType, Theme } from '../../shared/types';
+import type {
+  GeminiModel,
+  Language,
+  ModelId,
+  Settings as SettingsType,
+  Theme,
+} from '../../shared/types';
 
 interface Props {
   settings: SettingsType;
@@ -11,10 +17,28 @@ interface Status {
   message: string;
 }
 
-const MODELS: { id: ModelId; name: string; hint: string }[] = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (default)', hint: 'Fast and free-tier friendly.' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', hint: 'Smarter, but slower and has lower free limits.' },
+// Safe built-in list. Used when the model list has not been loaded from Google yet.
+const FALLBACK_MODELS: GeminiModel[] = [
+  { id: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite (default)' },
+  { id: 'gemini-3.6-flash', displayName: 'Gemini 3.6 Flash' },
+  { id: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash' },
 ];
+const MODELS_CACHE_KEY = 'aira.models.v1';
+
+function loadCachedModels(): GeminiModel[] {
+  try {
+    const raw = localStorage.getItem(MODELS_CACHE_KEY);
+    if (!raw) return FALLBACK_MODELS;
+    const parsed = JSON.parse(raw) as GeminiModel[];
+    if (!Array.isArray(parsed)) return FALLBACK_MODELS;
+    const valid = parsed.filter(
+      (m) => m && typeof m.id === 'string' && typeof m.displayName === 'string',
+    );
+    return valid.length > 0 ? valid : FALLBACK_MODELS;
+  } catch {
+    return FALLBACK_MODELS;
+  }
+}
 
 export default function Settings({ settings, onSave }: Props) {
   const [keyDraft, setKeyDraft] = useState(settings.apiKey);
@@ -22,6 +46,9 @@ export default function Settings({ settings, onSave }: Props) {
   const [testing, setTesting] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
   const [keyStatus, setKeyStatus] = useState<Status | null>(null);
+  const [models, setModels] = useState<GeminiModel[]>(() => loadCachedModels());
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelStatus, setModelStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     setKeyDraft(settings.apiKey);
@@ -60,7 +87,48 @@ export default function Settings({ settings, onSave }: Props) {
     setTesting(false);
   };
 
+  const loadModels = async () => {
+    const key = keyDraft.trim() || settings.apiKey.trim();
+    if (!key) {
+      setModelStatus({ ok: false, message: 'Enter an API key first.' });
+      return;
+    }
+    setLoadingModels(true);
+    setModelStatus(null);
+    try {
+      const res = await window.aira.listModels(key);
+      if (res.ok && res.models.length > 0) {
+        setModels(res.models);
+        try {
+          localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(res.models));
+        } catch {
+          // storage may be full; ignore
+        }
+        const missing = !res.models.some((m) => m.id === settings.model);
+        setModelStatus({
+          ok: true,
+          message:
+            'Loaded ' + res.models.length + ' models from Google.' +
+            (missing
+              ? ' The current model "' + settings.model + '" is not in the list. Pick another model.'
+              : ''),
+        });
+      } else {
+        setModelStatus({
+          ok: false,
+          message: (res.message || 'Could not load the model list.') + ' Keeping the current list.',
+        });
+      }
+    } catch (err) {
+      setModelStatus({ ok: false, message: 'Could not load models: ' + (err as Error).message });
+    }
+    setLoadingModels(false);
+  };
+
   const dirty = keyDraft.trim() !== settings.apiKey;
+  const modelOptions: GeminiModel[] = models.some((m) => m.id === settings.model)
+    ? models
+    : [{ id: settings.model, displayName: settings.model + ' (current)' }, ...models];
 
   return (
     <div className="screen">
@@ -111,24 +179,41 @@ export default function Settings({ settings, onSave }: Props) {
       </div>
 
       <div className="card">
-        <label className="label" htmlFor="model">
-          Model
-        </label>
+        <div className="row-between">
+          <label className="label no-margin" htmlFor="model">
+            Model
+          </label>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={loadModels}
+            disabled={loadingModels}
+            title="Ask Google which chat models your key can use"
+          >
+            {loadingModels ? 'Loading...' : 'Load models'}
+          </button>
+        </div>
         <select
           id="model"
-          className="input"
+          className="input model-select"
           value={settings.model}
           onChange={(e) => void onSave({ model: e.target.value as ModelId })}
         >
-          {MODELS.map((m) => (
+          {modelOptions.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.name}
+              {m.displayName} ({m.id})
             </option>
           ))}
         </select>
         <div className="muted small field-hint">
-          {MODELS.find((m) => m.id === settings.model)?.hint}
+          Aira uses this model for chat and for Test key. Click Load models to get the list for your key. If loading fails, the safe default stays.
         </div>
+        {modelStatus && (
+          <div className={'status ' + (modelStatus.ok ? 'ok' : 'bad')} role="status">
+            {modelStatus.ok ? '✓ ' : '✕ '}
+            {modelStatus.message}
+          </div>
+        )}
       </div>
 
       <div className="card">

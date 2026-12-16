@@ -16,7 +16,18 @@ export interface MemoryNote {
 
 export type Language = 'hinglish' | 'hindi' | 'english';
 export type Theme = 'dark' | 'light';
-export type ModelId = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+export type ModelId = string;
+
+export interface GeminiModel {
+  id: string;
+  displayName: string;
+}
+
+export interface ListModelsResult {
+  ok: boolean;
+  models: GeminiModel[];
+  message?: string;
+}
 
 export interface Settings {
   apiKey: string;
@@ -28,7 +39,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3.5-flash-lite',
   language: 'hinglish',
   speakReplies: false,
   theme: 'dark',
@@ -112,6 +123,7 @@ export interface AiraApi {
     sttListen(): Promise<SttResult>;
   };
   testKey(apiKey: string, model: ModelId): Promise<TestKeyResult>;
+  listModels(apiKey: string): Promise<ListModelsResult>;
   app: {
     info(): Promise<AppInfo>;
   };

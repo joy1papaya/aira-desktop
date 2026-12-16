@@ -8,8 +8,18 @@ import {
   MemoryNote,
   Language,
   Theme,
-  ModelId,
 } from '../shared/types';
+
+// Models that Google has retired. Old saved values migrate to the default.
+const RETIRED_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro']);
+
+function normalizeModel(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const id = v.trim().replace(/^models\//, '');
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) return null;
+  if (RETIRED_MODELS.has(id)) return null;
+  return id;
+}
 
 function userFile(name: string): string {
   return path.join(app.getPath('userData'), name);
@@ -42,15 +52,12 @@ function isTheme(v: unknown): v is Theme {
   return v === 'dark' || v === 'light';
 }
 
-function isModel(v: unknown): v is ModelId {
-  return v === 'gemini-2.5-flash' || v === 'gemini-2.5-pro';
-}
 
 export function loadSettings(): Settings {
   const raw = readJson<Partial<Settings>>('settings.json', {});
   return {
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : DEFAULT_SETTINGS.apiKey,
-    model: isModel(raw.model) ? raw.model : DEFAULT_SETTINGS.model,
+    model: normalizeModel(raw.model) ?? DEFAULT_SETTINGS.model,
     language: isLanguage(raw.language) ? raw.language : DEFAULT_SETTINGS.language,
     speakReplies:
       typeof raw.speakReplies === 'boolean'
@@ -64,7 +71,7 @@ export function saveSettings(next: Partial<Settings>): Settings {
   const current = loadSettings();
   const merged: Settings = {
     apiKey: typeof next.apiKey === 'string' ? next.apiKey.trim() : current.apiKey,
-    model: isModel(next.model) ? next.model : current.model,
+    model: normalizeModel(next.model) ?? current.model,
     language: isLanguage(next.language) ? next.language : current.language,
     speakReplies:
       typeof next.speakReplies === 'boolean' ? next.speakReplies : current.speakReplies,

@@ -364,6 +364,10 @@ select.input {
   cursor: pointer;
 }
 
+.model-select {
+  margin-top: 10px;
+}
+
 .field-hint {
   margin-top: 8px;
 }
