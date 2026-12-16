@@ -5,7 +5,10 @@ import { Settings } from '../shared/types';
 
 export interface SkillContext {
   openUrl: (url: string) => void;
+  openApp: (command: string) => Promise<{ ok: boolean }>;
   addMemory: (text: string) => void;
+  setOwnerName: (name: string) => void;
+  scheduleReminder: (ms: number, text: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 function evalMath(src: string): number | null {
@@ -120,14 +123,209 @@ function normalizeUrl(target: string): string | null {
   }
 }
 
+// ---------- Open apps ----------
+
+interface AppTarget {
+  names: string[];
+  label: string;
+  command?: string;
+  url?: string;
+}
+
+const APPS: AppTarget[] = [
+  {
+    names: ['google chrome', 'chrome'],
+    label: 'Chrome',
+    command: 'chrome',
+    url: 'https://www.google.com/chrome/',
+  },
+  {
+    names: ['visual studio code', 'vs code', 'vscode', 'vs-code'],
+    label: 'VS Code',
+    command: 'code',
+    url: 'https://code.visualstudio.com/',
+  },
+  { names: ['youtube'], label: 'YouTube', url: 'https://www.youtube.com/' },
+  { names: ['notepad'], label: 'Notepad', command: 'notepad' },
+  { names: ['calculator', 'calc'], label: 'Calculator', command: 'calc' },
+];
+
+function cleanAppName(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[.!?]+$/g, '')
+    .replace(/^(?:the|my)\s+/i, '')
+    .replace(/^(?:app|application)\s+/i, '')
+    .replace(/\s+(?:app|application)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractOpenTarget(text: string): string | null {
+  // "open chrome", "launch the chrome app", "start vs code", "kholo chrome"
+  let m = text.match(
+    /^(?:please\s+)?(?:open|launch|start|kholo|khol\s+do|khol)\s+(.+)$/i,
+  );
+  if (m) return m[1];
+  // "chrome kholo", "youtube khol do", "vs code open karo"
+  m = text.match(/^(.+?)\s+(?:kholo|khol\s+do|khol|open\s+karo|chalu\s+karo)$/i);
+  if (m) return m[1];
+  return null;
+}
+
+async function tryOpenApp(
+  targetRaw: string,
+  ctx: SkillContext,
+): Promise<string | null> {
+  const target = cleanAppName(targetRaw);
+  if (!target) return null;
+  const app = APPS.find((a) => a.names.includes(target));
+  if (!app) return null;
+
+  if (app.command) {
+    let ok = false;
+    try {
+      const res = await ctx.openApp(app.command);
+      ok = !!(res && res.ok);
+    } catch {
+      ok = false;
+    }
+    if (ok) return 'Opened ' + app.label + ' on this PC.';
+    if (app.url) {
+      ctx.openUrl(app.url);
+      return app.label + ' was not found on this PC, so I opened its website instead.';
+    }
+    return app.label + ' was not found on this PC.';
+  }
+  if (app.url) {
+    ctx.openUrl(app.url);
+    return 'Opened ' + app.label + ' in your browser.';
+  }
+  return null;
+}
+
+// ---------- Reminders ----------
+
+const UNIT_MS: Record<string, number> = {
+  second: 1000,
+  seconds: 1000,
+  sec: 1000,
+  secs: 1000,
+  minute: 60000,
+  minutes: 60000,
+  min: 60000,
+  mins: 60000,
+  hour: 3600000,
+  hours: 3600000,
+  hr: 3600000,
+  hrs: 3600000,
+};
+
+const HINDI_UNITS: Record<string, string> = {
+  सेकंड: 'second',
+  मिनट: 'minute',
+  घंटा: 'hour',
+  घंटे: 'hour',
+};
+
+interface ParsedReminder {
+  ms: number;
+  label: string;
+  text: string;
+}
+
+function parseReminder(text: string): ParsedReminder | null {
+  const make = (num: string, unitRaw: string, body: string): ParsedReminder | null => {
+    const unit = HINDI_UNITS[unitRaw] || unitRaw.toLowerCase().replace(/s$/, '');
+    const mult = UNIT_MS[unit] || UNIT_MS[unitRaw.toLowerCase()];
+    const n = parseInt(num, 10);
+    const cleanBody = (body || '').trim().replace(/^[:\-,\s]+/, '');
+    if (!mult || !Number.isFinite(n) || n <= 0 || !cleanBody) return null;
+    const label = n + ' ' + (unit === 'second' ? 'second' : unit === 'minute' ? 'minute' : 'hour') + (n === 1 ? '' : 's');
+    return { ms: n * mult, label, text: cleanBody.slice(0, 200) };
+  };
+
+  const patterns: RegExp[] = [
+    /remind\s+me\s+to\s+(.+?)\s+in\s+(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i,
+    /remind\s+me\s+in\s+(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:to|about|that|for)?\s+(.+)$/i,
+    /(?:set\s+(?:a\s+)?reminder|reminder)\s+(?:for|in)\s+(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:to|about|for)?\s+(.+)$/i,
+    /(?:in\s+)?(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:me|mein|baad|later)\s*(?:mujhe\s+)?(?:yaad\s+dila(?:na|do)|remind\s+me|reminder)\s*(?:to|about|ki|ke\s+liye|:|-)?\s*(.+)$/i,
+    /(\d+)\s*(सेकंड|मिनट|घंटा|घंटे)\s*(?:बाद|में)\s*(?:याद\s+दिलाना|याद\s+दिला\s+दो|मुझे\s+याद\s+दिलाना)\s*(.+)$/i,
+  ];
+
+  // Pattern 1 has the text first and the duration last.
+  const p1 = text.match(patterns[0]);
+  if (p1) return make(p1[2], p1[3], p1[1]);
+  for (let i = 1; i < patterns.length; i++) {
+    const m = text.match(patterns[i]);
+    if (m) return make(m[1], m[2], m[3]);
+  }
+  return null;
+}
+
+function isReminderIntent(text: string): boolean {
+  return /^(?:please\s+)?(?:remind\s+me|set\s+(?:a\s+)?reminder|reminder\b|yaad\s+dila(?:na|do)|mujhe\b.*yaad\s+dila)/i.test(
+    text,
+  ) || /याद\s+दिलाना|रिमाइंड/.test(text) || /\d+\s*(?:secs?|seconds?|mins?|minutes?|hrs?|hours?)\s+(?:me|mein|baad|later)\s+(?:mujhe\s+)?yaad\s+dila/i.test(text);
+}
+
+// ---------- Owner name ----------
+
+function extractOwnerName(text: string): string | null {
+  let m = text.match(
+    /^(?:hi,?\s+|hello,?\s+)?my\s+name\s+is\s+([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .'-]{0,40}?)(?:\s+and\b|[,!.]|\s*$)/i,
+  );
+  if (m) return m[1].trim();
+  m = text.match(
+    /^(?:mera|meri)\s+na+m\s+([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .'-]{0,40}?)\s+hai\b/i,
+  );
+  if (m) return m[1].trim();
+  m = text.match(/^मेरा\s+नाम\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)?)\s+है/);
+  if (m) return m[1].trim();
+  return null;
+}
+
 export async function runLocalSkill(
   rawText: string,
   settings: Settings,
   ctx: SkillContext,
 ): Promise<string | null> {
   const text = (rawText || '').trim();
-  if (!text || text.length > 240) return null;
+  if (!text || text.length > 400) return null;
   const skills = settings.skills;
+
+  // Save the owner's name when they tell it.
+  const newName = extractOwnerName(text);
+  if (newName && newName.length >= 2) {
+    ctx.setOwnerName(newName);
+    return 'Nice to meet you, ' + newName + '! I will call you ' + newName + ' from now on.';
+  }
+
+  // Open apps (Chrome, YouTube, VS Code, Notepad, Calculator).
+  if (skills.openApps) {
+    const target = extractOpenTarget(text);
+    if (target) {
+      const reply = await tryOpenApp(target, ctx);
+      if (reply) return reply;
+    }
+  }
+
+  // Reminders.
+  if (skills.reminder && isReminderIntent(text)) {
+    const parsed = parseReminder(text);
+    if (!parsed) {
+      return 'I did not understand the reminder. Try: "remind me in 10 minutes to drink water".';
+    }
+    try {
+      const res = await ctx.scheduleReminder(parsed.ms, parsed.text);
+      if (!res || !res.ok) {
+        return 'I could not set the reminder' + (res && res.error ? ': ' + res.error : '.');
+      }
+      return 'Okay, I will remind you in ' + parsed.label + ': ' + parsed.text + '.';
+    } catch (err) {
+      return 'I could not set the reminder: ' + (err as Error).message;
+    }
+  }
 
   // Open a website in the default browser.
   if (skills.openSite) {

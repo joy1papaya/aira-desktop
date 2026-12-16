@@ -1008,7 +1008,248 @@
   overflow: visible;
 }
 
+/* ---------- Name card (first run) ---------- */
+
+.name-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 14px 0;
+  padding: 8px 12px 8px 16px;
+  border-radius: 12px;
+  background: rgba(8, 22, 32, 0.92);
+  border: 1px solid rgba(45, 226, 230, 0.35);
+  box-shadow: 0 0 18px rgba(45, 226, 230, 0.12);
+  color: #d8f1f7;
+  white-space: nowrap;
+}
+
+.name-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5ff2f5;
+}
+
+.name-card-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+  max-width: 260px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(45, 226, 230, 0.25);
+  background: rgba(6, 16, 24, 0.92);
+  color: #e6fbff;
+  outline: none;
+}
+
+.name-card-input:focus {
+  border-color: rgba(45, 226, 230, 0.7);
+}
+
+.name-card .btn.small-btn {
+  height: 34px;
+}
+
+/* ---------- Tools menu + skill chip in the chat box ---------- */
+
+.skill-chip-row {
+  flex: 0 0 auto;
+  padding-bottom: 6px;
+}
+
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5ff2f5;
+  background: rgba(45, 226, 230, 0.12);
+  border: 1px solid rgba(45, 226, 230, 0.35);
+}
+
+.skill-chip-x {
+  background: none;
+  border: 0;
+  color: #9fc9d6;
+  cursor: pointer;
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 6px;
+}
+
+.skill-chip-x:hover {
+  color: #fff;
+  background: rgba(45, 226, 230, 0.2);
+}
+
+.tools-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.tools-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  background: rgba(45, 226, 230, 0.12);
+  color: #2de2e6;
+  transition: background 0.15s, color 0.15s;
+}
+
+.tools-btn:hover,
+.tools-btn.open {
+  background: #2de2e6;
+  color: #032026;
+}
+
+.tools-menu {
+  position: absolute;
+  bottom: 48px;
+  left: 0;
+  z-index: 30;
+  width: 236px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(7, 18, 28, 0.98);
+  border: 1px solid rgba(45, 226, 230, 0.35);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 20px rgba(45, 226, 230, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tools-menu-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: #7fbfcc;
+  padding: 5px 8px 4px;
+  text-transform: uppercase;
+}
+
+.tools-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 8px;
+  color: #d8f1f7;
+  cursor: pointer;
+}
+
+.tools-item:hover {
+  background: rgba(45, 226, 230, 0.14);
+}
+
+.tools-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tools-item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #cfeef5;
+}
+
+.tools-item-hint {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #7fa3b0;
+  white-space: normal;
+}
+
+.tools-item.plain {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 8px;
+}
+
+.tools-sep {
+  height: 1px;
+  background: rgba(45, 226, 230, 0.16);
+  margin: 4px 2px;
+}
+
+/* ---------- Chat history screen ---------- */
+
+.chat-list-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 0;
+  padding: 14px 18px;
+  box-shadow: none;
+}
+
+.chat-row.active {
+  border-color: var(--accent);
+}
+
+.chat-row-main {
+  min-width: 0;
+}
+
+.chat-row-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 520px;
+}
+
+.small-btn-row {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 9px;
+}
+
+.btn.ghost.danger-text {
+  color: var(--danger);
+}
+
 /* ---------- Skills ---------- */
+
+.skills-quick {
+  padding: 6px 22px;
+}
+
+.quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.quick-row:last-child {
+  border-bottom: 0;
+}
+
+.quick-info {
+  min-width: 0;
+}
 
 .skills-card {
   padding-bottom: 8px;

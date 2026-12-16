@@ -6,9 +6,11 @@ import {
   ListModelsResult,
   MemoryNote,
   ModelId,
+  Personality,
   Settings,
   TestKeyResult,
 } from '../shared/types';
+import { buildQuickSkillPrompt } from '../shared/prompts';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -25,18 +27,43 @@ const LANGUAGE_RULES: Record<Language, string> = {
     'Always reply in Hindi using Devanagari script (हिन्दी). Keep sentences simple and natural.',
 };
 
+const PERSONALITY_RULES: Record<Personality, string> = {
+  friendly:
+    'Your personality is Friendly. Be warm, friendly and helpful. Use simple, natural words. Be encouraging and easy to talk to.',
+  professional:
+    'Your personality is Professional. Be clear, direct and professional. Keep replies structured and to the point.',
+  funny:
+    'Your personality is Funny. Be cheerful and lightly funny. Add a small touch of humour when it fits, but stay helpful and correct.',
+  caring:
+    'Your personality is Caring. Be gentle, patient and caring. Show empathy and support, and keep the user calm and encouraged.',
+};
+
 export function buildSystemPrompt(
-  language: Language,
+  settings: Settings,
   memories: MemoryNote[],
+  skillPrompt?: string,
 ): string {
   const lines: string[] = [];
   lines.push(
-    'You are Aira, a friendly and helpful personal assistant that lives on the user\'s Windows computer.',
+    'You are Aira, a helpful personal assistant that lives on the user\'s Windows computer.',
   );
-  lines.push(
-    'You are honest, concise and practical. If you are not sure about something, say so.',
-  );
-  lines.push(LANGUAGE_RULES[language] ?? LANGUAGE_RULES.english);
+  lines.push('You are honest, concise and practical. If you are not sure about something, say so.');
+  lines.push(PERSONALITY_RULES[settings.personality] ?? PERSONALITY_RULES.friendly);
+  lines.push(LANGUAGE_RULES[settings.language] ?? LANGUAGE_RULES.english);
+  if (settings.ownerName.trim()) {
+    lines.push(
+      'The user\'s name is ' +
+        settings.ownerName.trim() +
+        '. Address them by name sometimes, in a natural way.',
+    );
+  } else {
+    lines.push('You do not know the user\'s name yet. If it fits naturally, you may ask for it once.');
+  }
+  if (skillPrompt) {
+    lines.push('');
+    lines.push('Task mode (follow this for this reply):');
+    lines.push(skillPrompt);
+  }
   if (memories.length > 0) {
     lines.push('');
     lines.push('Things the user asked you to remember (use them when relevant):');
@@ -47,9 +74,24 @@ export function buildSystemPrompt(
   return lines.join('\n');
 }
 
+// Ask Aira to use Google Search for clear search requests and live topics.
+export function needsWebSearch(rawText: string): boolean {
+  const text = (rawText || '').trim();
+  if (!text) return false;
+  if (/^(?:please\s+)?(?:search|google|look\s+up|find\s+out\s+about|khoj|dhundo|search\s+karo)\b/i.test(text)) {
+    return true;
+  }
+  return /\b(search\s+for|search\s+the\s+web|google\s+it|latest|breaking\s+news|news\s+today|today'?s\s+news|current\s+news|currently|right\s+now|live\s+score|weather|temperature|forecast|stock\s+price|share\s+price|exchange\s+rate|match\s+result|who\s+won|trending|newest|recent\s+news|in\s+2025|in\s+2026|aaj\s+ka|aaj\s+ki|abhi\s+ka|abhi\s+ki|taza\s+khabar|taaza\s+khabar)\b/i.test(
+    text,
+  ) || /खोज|समाचार|ताज़ा|आज की|मौसम|भाव|स्कोर/.test(text);
+}
+
 interface GeminiCandidate {
   content?: { parts?: { text?: string }[] };
   finishReason?: string;
+  groundingMetadata?: {
+    groundingChunks?: { web?: { uri?: string; title?: string } }[];
+  };
 }
 
 interface GeminiResponse {
@@ -209,7 +251,7 @@ export async function streamGeminiChat(
   payload: ChatSendPayload,
   ctx: ChatContext,
 ): Promise<void> {
-  const { id, messages } = payload;
+  const { id, messages, skill } = payload;
   const { settings, memories, controllers } = ctx;
 
   const send = (channel: string, data: unknown) => {
@@ -242,28 +284,55 @@ export async function streamGeminiChat(
   const controller = new AbortController();
   controllers.set(id, controller);
 
-  let finishedNormally = false;
-  try {
-    const url =
-      API_BASE +
-      '/models/' +
-      encodeURIComponent(modelId) +
-      ':streamGenerateContent?alt=sse';
-    const res = await fetch(url, {
+  const lastUserText =
+    [...(messages || [])]
+      .reverse()
+      .find((m) => m && m.role === 'user' && typeof m.content === 'string')?.content || '';
+  const skillPrompt = buildQuickSkillPrompt(skill);
+  const systemText = buildSystemPrompt(settings, memories, skillPrompt);
+  const wantSearch = !!settings.skills.search && !skill && needsWebSearch(lastUserText);
+  const baseBody = {
+    systemInstruction: { parts: [{ text: systemText }] },
+    contents,
+    generationConfig: {
+      temperature: skill === 'fun' || skill === 'story' ? 0.9 : 0.7,
+    },
+  };
+  const url =
+    API_BASE +
+    '/models/' +
+    encodeURIComponent(modelId) +
+    ':streamGenerateContent?alt=sse';
+  const post = (body: unknown) =>
+    fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: buildSystemPrompt(settings.language, memories) }],
-        },
-        contents,
-        generationConfig: { temperature: 0.7 },
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
+
+  let finishedNormally = false;
+  try {
+    let res = await post(
+      wantSearch ? { ...baseBody, tools: [{ google_search: {} }] } : baseBody,
+    );
+    let searchFallback = false;
+
+    // If the model does not accept the Google Search tool, retry without it.
+    if (!res.ok && wantSearch && [400, 404, 422].includes(res.status)) {
+      const errBody = await res.text().catch(() => '');
+      if (/tool|google[_\s]?search|not\s+supported|unsupported|invalid/i.test(errBody)) {
+        searchFallback = true;
+        res = await post(baseBody);
+      } else {
+        send('chat:error', { id, message: extractError(res.status, errBody) });
+        finishedNormally = true;
+        return;
+      }
+    }
 
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');
@@ -272,10 +341,19 @@ export async function streamGeminiChat(
       return;
     }
 
+    if (searchFallback) {
+      send('chat:chunk', {
+        id,
+        text: '(Web search is not available for this model, so this reply may not use live results.)\n\n',
+      });
+    }
+
     const reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
     let sawText = false;
+    const sources: { title: string; uri: string }[] = [];
+    let streamError = false;
 
     const handleLine = (line: string) => {
       const trimmed = line.trim();
@@ -289,6 +367,7 @@ export async function streamGeminiChat(
         return;
       }
       if (parsed.error) {
+        streamError = true;
         send('chat:error', {
           id,
           message: parsed.error.message || 'Gemini returned an error.',
@@ -296,6 +375,7 @@ export async function streamGeminiChat(
         return;
       }
       if (parsed.promptFeedback?.blockReason) {
+        streamError = true;
         send('chat:error', {
           id,
           message:
@@ -303,11 +383,20 @@ export async function streamGeminiChat(
         });
         return;
       }
-      const parts = parsed.candidates?.[0]?.content?.parts || [];
+      const candidate = parsed.candidates?.[0];
+      const parts = candidate?.content?.parts || [];
       const text = parts.map((p) => p.text || '').join('');
       if (text) {
         sawText = true;
         send('chat:chunk', { id, text });
+      }
+      const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+      for (const c of chunks) {
+        const uri = c && c.web && typeof c.web.uri === 'string' ? c.web.uri : '';
+        const title = c && c.web && typeof c.web.title === 'string' ? c.web.title : '';
+        if (!uri) continue;
+        if (sources.some((s) => s.uri === uri)) continue;
+        sources.push({ title: title || uri, uri });
       }
     };
 
@@ -327,12 +416,22 @@ export async function streamGeminiChat(
     if (buffer.trim()) handleLine(buffer);
 
     finishedNormally = true;
+    if (streamError) {
+      return;
+    }
     if (!sawText) {
       send('chat:error', {
         id,
         message: 'Gemini sent an empty reply. Try again, or pick another model in Settings.',
       });
       return;
+    }
+    if (sources.length > 0) {
+      const list = sources
+        .slice(0, 6)
+        .map((s) => '- ' + s.title + ': ' + s.uri)
+        .join('\n');
+      send('chat:chunk', { id, text: '\n\nSources:\n' + list });
     }
     send('chat:done', { id, aborted: false });
   } catch (err) {

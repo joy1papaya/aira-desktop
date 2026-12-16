@@ -1,1 +1,1 @@
-export type Screen = 'home' | 'memory' | 'skills' | 'character' | 'settings' | 'about';
+export type Screen = 'home' | 'memory' | 'skills' | 'character' | 'settings' | 'about' | 'chats';

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Aira has a personality: Friendly, Professional, Funny or Caring, and remembers your name.
+- New local tools: open Chrome, YouTube, VS Code, Notepad, Calculator, and set reminders.
+- Aira can search the web with Google Search for current questions and shows source links.
+- New quick skills in the chat Tools menu: jokes, stories, translation, grammar, writing, summary.
+- Separate chat history with a chat list, plus voice pick and speaking speed in Settings.
+
 ## 0.4.0
 
 - New dark dashboard with three columns: Your World, the hologram avatar and the Visual Hub.

@@ -18,6 +18,7 @@ export type Language = 'hinglish' | 'hindi' | 'english';
 export type Theme = 'dark' | 'light';
 export type CharacterLook = 'long' | 'bob' | 'veil';
 export type GlowColor = 'cyan' | 'ice' | 'emerald' | 'violet';
+export type Personality = 'friendly' | 'professional' | 'funny' | 'caring';
 
 export interface SkillsState {
   time: boolean;
@@ -25,6 +26,9 @@ export interface SkillsState {
   calculate: boolean;
   openSite: boolean;
   remember: boolean;
+  openApps: boolean;
+  reminder: boolean;
+  search: boolean;
 }
 
 export const DEFAULT_SKILLS: SkillsState = {
@@ -33,6 +37,9 @@ export const DEFAULT_SKILLS: SkillsState = {
   calculate: true,
   openSite: true,
   remember: true,
+  openApps: true,
+  reminder: true,
+  search: true,
 };
 
 export const GLOW_COLORS: Record<GlowColor, string> = {
@@ -68,6 +75,11 @@ export interface Settings {
   glowColor: GlowColor;
   glowStrength: number;
   skills: SkillsState;
+  personality: Personality;
+  ownerName: string;
+  ownerNamePromptDone: boolean;
+  voiceName: string;
+  speechRate: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -84,6 +96,11 @@ export const DEFAULT_SETTINGS: Settings = {
   glowColor: 'cyan',
   glowStrength: 60,
   skills: DEFAULT_SKILLS,
+  personality: 'friendly',
+  ownerName: '',
+  ownerNamePromptDone: false,
+  voiceName: '',
+  speechRate: 0,
 };
 
 export type UpdateStatus =
@@ -149,6 +166,7 @@ export interface AppInfo {
 export interface ChatSendPayload {
   id: string;
   messages: { role: Role; content: string }[];
+  skill?: string;
 }
 
 export interface ChatChunkEvent {

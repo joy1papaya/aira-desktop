@@ -1,4 +1,15 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  screen,
+  shell,
+  Tray,
+} from 'electron';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import {
   AppInfo,
@@ -226,6 +237,48 @@ function updateTrayMenu(): void {
   tray.setContextMenu(menu);
 }
 
+function launchApp(command: string): Promise<{ ok: boolean }> {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') {
+      resolve({ ok: false });
+      return;
+    }
+    try {
+      execFile(
+        'cmd.exe',
+        ['/c', 'start', '', command],
+        { windowsHide: true, timeout: 8000 },
+        (err) => resolve({ ok: !err }),
+      );
+    } catch {
+      resolve({ ok: false });
+    }
+  });
+}
+
+function scheduleReminder(
+  ms: number,
+  text: string,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (!Notification.isSupported()) {
+      return Promise.resolve({ ok: false, error: 'Windows notifications are not available on this PC.' });
+    }
+    const delay = Math.max(1000, Math.min(ms, 24 * 60 * 60 * 1000));
+    setTimeout(() => {
+      try {
+        const icon = nativeImage.createFromBuffer(makeTrayIconPng(64));
+        new Notification({ title: 'Aira Reminder', body: text, icon }).show();
+      } catch {
+        // ignore notification errors
+      }
+    }, delay);
+    return Promise.resolve({ ok: true });
+  } catch (err) {
+    return Promise.resolve({ ok: false, error: (err as Error).message });
+  }
+}
+
 function onWakeDetected(text: string): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -314,9 +367,17 @@ function registerIpc(): void {
           openUrl: (url) => {
             void shell.openExternal(url);
           },
+          openApp: (command) => launchApp(command),
           addMemory: (text) => {
             addMemory(text);
           },
+          setOwnerName: (name) => {
+            const saved = saveSettings({ ownerName: name, ownerNamePromptDone: true });
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('settings:changed', saved);
+            }
+          },
+          scheduleReminder: (ms, text) => scheduleReminder(ms, text),
         });
         if (reply) {
           if (!event.sender.isDestroyed()) {
@@ -344,7 +405,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('voice:tts-info', () => getTtsInfo());
-  ipcMain.handle('voice:speak', (_e, text: string) => speakText(String(text || '')));
+  ipcMain.handle('voice:speak', (_e, text: string) => {
+    const s = loadSettings();
+    return speakText(String(text || ''), { voice: s.voiceName, rate: s.speechRate });
+  });
   ipcMain.handle('voice:stop', () => stopSpeaking());
   ipcMain.handle('voice:stt-available', () => getSttInfo());
   ipcMain.handle('voice:stt-listen', () => listenWindows());

@@ -10,6 +10,7 @@ import {
   Settings,
   MemoryNote,
   Language,
+  Personality,
   SkillsState,
   Theme,
 } from '../shared/types';
@@ -64,6 +65,20 @@ function isGlow(v: unknown): v is GlowColor {
   return v === 'cyan' || v === 'ice' || v === 'emerald' || v === 'violet';
 }
 
+function isPersonality(v: unknown): v is Personality {
+  return v === 'friendly' || v === 'professional' || v === 'funny' || v === 'caring';
+}
+
+function readText(v: unknown, fallback: string, max: number): string {
+  if (typeof v !== 'string') return fallback;
+  return v.trim().slice(0, max);
+}
+
+function readRate(v: unknown, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(-5, Math.min(5, Math.round(v)));
+}
+
 function readStrength(v: unknown, fallback: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
   return Math.max(0, Math.min(100, Math.round(v)));
@@ -103,6 +118,16 @@ export function loadSettings(): Settings {
     glowColor: isGlow(raw.glowColor) ? raw.glowColor : DEFAULT_SETTINGS.glowColor,
     glowStrength: readStrength(raw.glowStrength, DEFAULT_SETTINGS.glowStrength),
     skills: readSkills(raw.skills, DEFAULT_SETTINGS.skills),
+    personality: isPersonality(raw.personality)
+      ? raw.personality
+      : DEFAULT_SETTINGS.personality,
+    ownerName: readText(raw.ownerName, DEFAULT_SETTINGS.ownerName, 60),
+    ownerNamePromptDone:
+      typeof raw.ownerNamePromptDone === 'boolean'
+        ? raw.ownerNamePromptDone
+        : DEFAULT_SETTINGS.ownerNamePromptDone,
+    voiceName: readText(raw.voiceName, DEFAULT_SETTINGS.voiceName, 120),
+    speechRate: readRate(raw.speechRate, DEFAULT_SETTINGS.speechRate),
   };
 }
 
@@ -127,6 +152,14 @@ export function saveSettings(next: Partial<Settings>): Settings {
     glowColor: isGlow(next.glowColor) ? next.glowColor : current.glowColor,
     glowStrength: readStrength(next.glowStrength, current.glowStrength),
     skills: readSkills(next.skills, current.skills),
+    personality: isPersonality(next.personality) ? next.personality : current.personality,
+    ownerName: readText(next.ownerName, current.ownerName, 60),
+    ownerNamePromptDone:
+      typeof next.ownerNamePromptDone === 'boolean'
+        ? next.ownerNamePromptDone
+        : current.ownerNamePromptDone,
+    voiceName: readText(next.voiceName, current.voiceName, 120),
+    speechRate: readRate(next.speechRate, current.speechRate),
   };
   writeJson('settings.json', merged);
   return merged;

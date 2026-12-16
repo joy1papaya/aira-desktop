@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChatMessage, MemoryNote, Settings } from '../../shared/types';
+import type { QuickSkillId } from '../../shared/prompts';
 import type { Screen } from '../screen';
 import type { AvatarState } from './AvatarHolo';
 import AvatarHolo from './AvatarHolo';
@@ -19,6 +20,11 @@ interface Props {
   setDraft: (v: string) => void;
   hasKey: boolean;
   listening: boolean;
+  activeSkill: QuickSkillId | null;
+  onSelectSkill: (id: QuickSkillId) => void;
+  onClearSkill: () => void;
+  onNewChat: () => void;
+  onOpenChats: () => void;
   onSend: (text: string) => void;
   onStop: () => void;
   onClear: () => void;
@@ -169,6 +175,11 @@ export default function Dashboard(props: Props) {
         hasKey={props.hasKey}
         listening={props.listening}
         memories={memories}
+        activeSkill={props.activeSkill}
+        onSelectSkill={props.onSelectSkill}
+        onClearSkill={props.onClearSkill}
+        onNewChat={props.onNewChat}
+        onOpenChats={props.onOpenChats}
         onSend={props.onSend}
         onStop={props.onStop}
         onClear={props.onClear}

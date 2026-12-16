@@ -10,20 +10,22 @@ import type {
   WakeState,
 } from '../shared/types';
 import type { AvatarState } from './components/AvatarHolo';
+import type { QuickSkillId } from '../shared/prompts';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { getChangesForVersion } from '../shared/changelog';
 import type { Screen } from './screen';
+import { loadChats, makeChat, saveChats, titleFromMessages } from './chats';
+import type { ChatSession } from './chats';
 import TopBar from './components/TopBar';
 import Dashboard from './components/Dashboard';
 import Memory from './components/Memory';
 import Skills from './components/Skills';
 import Character from './components/Character';
+import Chats from './components/Chats';
 import SettingsScreen from './components/Settings';
 import About from './components/About';
 import UpdateBar from './components/UpdateBar';
 import { hasWebSpeech, listenOnce, speakReply, stopSpeaking } from './lib/voice';
-
-const HISTORY_KEY = 'aira.history.v1';
 
 interface Toast {
   kind: 'info' | 'warn';
@@ -34,27 +36,17 @@ function uid(): string {
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
 
-function loadHistory(): ChatMessage[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as ChatMessage[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (m) => m && typeof m.id === 'string' && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
 export default function App() {
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<Screen>('home');
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [memories, setMemories] = useState<MemoryNote[]>([]);
+  const [chats, setChats] = useState<ChatSession[]>([]);
+  const [activeChatId, setActiveChatId] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [activeSkill, setActiveSkill] = useState<QuickSkillId | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [chatError, setChatError] = useState('');
@@ -71,10 +63,16 @@ export default function App() {
   const streamingIdRef = useRef<string | null>(null);
   const streamTextRef = useRef('');
   const listeningRef = useRef(false);
+  const chatsRef = useRef(chats);
+  const activeChatIdRef = useRef(activeChatId);
+  const activeSkillRef = useRef(activeSkill);
 
   settingsRef.current = settings;
   streamingRef.current = streaming;
   streamingIdRef.current = streamingId;
+  chatsRef.current = chats;
+  activeChatIdRef.current = activeChatId;
+  activeSkillRef.current = activeSkill;
 
   // ---- initial load ----
   useEffect(() => {
@@ -102,13 +100,45 @@ export default function App() {
           setToast({ kind: 'warn', text: 'Could not load app data: ' + (err as Error).message });
         }
       }
-      setMessages(loadHistory());
+      const stored = loadChats();
+      if (!cancelled) {
+        setChats(stored.chats);
+        chatsRef.current = stored.chats;
+        setActiveChatId(stored.activeId);
+        activeChatIdRef.current = stored.activeId;
+        const active = stored.chats.find((c) => c.id === stored.activeId);
+        setMessages(active ? active.messages : []);
+      }
       setReady(true);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // ---- keep the active chat in the chat list, and save all chats ----
+  useEffect(() => {
+    if (!ready || !activeChatId) return;
+    setChats((prev) => {
+      const next = prev.map((c) =>
+        c.id === activeChatId
+          ? {
+              ...c,
+              messages,
+              title: titleFromMessages(messages) || c.title,
+              updatedAt: c.updatedAt,
+            }
+          : c,
+      );
+      chatsRef.current = next;
+      return next;
+    });
+  }, [messages, ready, activeChatId]);
+
+  useEffect(() => {
+    if (!ready || chats.length === 0) return;
+    saveChats(chats, activeChatId);
+  }, [chats, activeChatId, ready]);
 
   // ---- settings changed from the tray menu or the floating bubble ----
   useEffect(() => {
@@ -135,16 +165,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings.theme]);
-
-  // ---- persist history ----
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(messages));
-    } catch {
-      // storage may be full; ignore
-    }
-  }, [messages, ready]);
 
   // ---- toast auto hide ----
   useEffect(() => {
@@ -228,6 +248,8 @@ export default function App() {
     }
     stopSpeaking();
     setSpeaking(false);
+    const skill = activeSkillRef.current;
+    setActiveSkill(null);
     const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: Date.now() };
     const replyId = uid();
     const history = [...messages, userMsg];
@@ -242,6 +264,7 @@ export default function App() {
       await window.aira.chat.send({
         id: replyId,
         messages: history.map((m) => ({ role: m.role, content: m.content })),
+        skill: skill || undefined,
       });
     } catch (err) {
       setStreaming(false);
@@ -266,7 +289,84 @@ export default function App() {
     setSpeaking(false);
     setMessages([]);
     setChatError('');
+    const id = activeChatIdRef.current;
+    setChats((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, title: '', messages: [] } : c));
+      chatsRef.current = next;
+      return next;
+    });
   }, [stopStreaming]);
+
+  // ---- chat sessions ----
+  const newChat = useCallback(() => {
+    if (streamingRef.current) stopStreaming();
+    stopSpeaking();
+    setSpeaking(false);
+    const chat = makeChat();
+    const next = [chat, ...chatsRef.current];
+    chatsRef.current = next;
+    setChats(next);
+    setActiveChatId(chat.id);
+    activeChatIdRef.current = chat.id;
+    setMessages([]);
+    setChatError('');
+    setActiveSkill(null);
+    setScreen('home');
+  }, [stopStreaming]);
+
+  const openChat = useCallback(
+    (id: string) => {
+      const chat = chatsRef.current.find((c) => c.id === id);
+      if (!chat) return;
+      if (streamingRef.current) stopStreaming();
+      stopSpeaking();
+      setSpeaking(false);
+      setActiveChatId(id);
+      activeChatIdRef.current = id;
+      setMessages(chat.messages);
+      setChatError('');
+      setActiveSkill(null);
+      setScreen('home');
+    },
+    [stopStreaming],
+  );
+
+  const deleteChat = useCallback(
+    (id: string) => {
+      if (streamingRef.current && id === activeChatIdRef.current) stopStreaming();
+      const remaining = chatsRef.current.filter((c) => c.id !== id);
+      if (remaining.length === 0) {
+        const fresh = makeChat();
+        chatsRef.current = [fresh];
+        setChats([fresh]);
+        setActiveChatId(fresh.id);
+        activeChatIdRef.current = fresh.id;
+        setMessages([]);
+        setChatError('');
+        return;
+      }
+      chatsRef.current = remaining;
+      setChats(remaining);
+      if (id === activeChatIdRef.current) {
+        const next = remaining[0];
+        setActiveChatId(next.id);
+        activeChatIdRef.current = next.id;
+        setMessages(next.messages);
+        setChatError('');
+      }
+    },
+    [stopStreaming],
+  );
+
+  const openQuickSkill = useCallback((id: QuickSkillId | 'chats') => {
+    if (id === 'chats') {
+      setScreen('chats');
+      return;
+    }
+    setActiveSkill(id);
+    setDraft('');
+    setScreen('home');
+  }, []);
 
   const copyText = useCallback(
     async (text: string) => {
@@ -375,6 +475,7 @@ export default function App() {
   const handlePrompt = useCallback(
     (text: string) => {
       setDraft('');
+      setActiveSkill(null);
       setScreen('home');
       void sendMessage(text);
     },
@@ -426,11 +527,20 @@ export default function App() {
       : speaking
         ? 'speaking'
         : 'idle';
+  const showNameCard =
+    ready && screen === 'home' && !settings.ownerName.trim() && !settings.ownerNamePromptDone;
+
+  const saveNameCard = () => {
+    void updateSettings({
+      ownerName: nameDraft.trim(),
+      ownerNamePromptDone: true,
+    });
+  };
 
   return (
     <div className="app app-shell">
       <TopBar
-        version={appInfo?.version ?? '0.4.0'}
+        version={appInfo?.version ?? '0.5.0'}
         screen={screen}
         onHome={() => navigate('home')}
         theme={settings.theme}
@@ -458,6 +568,37 @@ export default function App() {
           />
         )}
 
+        {showNameCard && (
+          <div className="name-card" role="region" aria-label="Your name">
+            <span className="name-card-title">What should Aira call you?</span>
+            <input
+              className="name-card-input"
+              placeholder="Your name"
+              value={nameDraft}
+              maxLength={60}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') saveNameCard();
+              }}
+            />
+            <button
+              type="button"
+              className="btn primary small-btn"
+              onClick={saveNameCard}
+              disabled={!nameDraft.trim()}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="btn ghost small-btn"
+              onClick={() => void updateSettings({ ownerNamePromptDone: true })}
+            >
+              Skip
+            </button>
+          </div>
+        )}
+
         {screen === 'home' && (
           <Dashboard
             settings={settings}
@@ -471,6 +612,11 @@ export default function App() {
             setDraft={setDraft}
             hasKey={hasKey}
             listening={listening}
+            activeSkill={activeSkill}
+            onSelectSkill={(id) => setActiveSkill(id)}
+            onClearSkill={() => setActiveSkill(null)}
+            onNewChat={newChat}
+            onOpenChats={() => setScreen('chats')}
             onSend={(text) => void sendMessage(text)}
             onStop={stopStreaming}
             onClear={clearHistory}
@@ -486,6 +632,15 @@ export default function App() {
 
         {screen !== 'home' && (
           <div className="screen-area">
+            {screen === 'chats' && (
+              <Chats
+                chats={chats}
+                activeId={activeChatId}
+                onOpen={openChat}
+                onDelete={deleteChat}
+                onNew={newChat}
+              />
+            )}
             {screen === 'memory' && (
               <Memory
                 memories={memories}
@@ -494,10 +649,17 @@ export default function App() {
                 onRemove={removeMemory}
               />
             )}
-            {screen === 'skills' && <Skills settings={settings} onSave={updateSettings} />}
+            {screen === 'skills' && (
+              <Skills settings={settings} onSave={updateSettings} onOpenSkill={openQuickSkill} />
+            )}
             {screen === 'character' && <Character settings={settings} onSave={updateSettings} />}
             {screen === 'settings' && (
-              <SettingsScreen settings={settings} onSave={updateSettings} wake={wakeState} />
+              <SettingsScreen
+                settings={settings}
+                onSave={updateSettings}
+                wake={wakeState}
+                tts={ttsInfo}
+              />
             )}
             {screen === 'about' && (
               <About

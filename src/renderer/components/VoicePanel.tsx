@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage, MemoryNote } from '../../shared/types';
+import { QUICK_SKILLS, getQuickSkill } from '../../shared/prompts';
+import type { QuickSkillId } from '../../shared/prompts';
 import MicButton from './MicButton';
 
 interface Props {
@@ -12,6 +14,9 @@ interface Props {
   hasKey: boolean;
   listening: boolean;
   memories: MemoryNote[];
+  activeSkill: QuickSkillId | null;
+  onSelectSkill: (id: QuickSkillId) => void;
+  onClearSkill: () => void;
   onSend: (text: string) => void;
   onStop: () => void;
   onClear: () => void;
@@ -21,6 +26,8 @@ interface Props {
   onAddMemory: (text: string) => Promise<void>;
   onRemoveMemory: (id: string) => Promise<void>;
   onOpenMemory: () => void;
+  onNewChat: () => void;
+  onOpenChats: () => void;
 }
 
 const GREETING = 'Aira: Aapka personal AI assistant. Bataye main kaise madad kar sakta hoon?';
@@ -35,6 +42,9 @@ export default function VoicePanel({
   hasKey,
   listening,
   memories,
+  activeSkill,
+  onSelectSkill,
+  onClearSkill,
   onSend,
   onStop,
   onClear,
@@ -44,11 +54,17 @@ export default function VoicePanel({
   onAddMemory,
   onRemoveMemory,
   onOpenMemory,
+  onNewChat,
+  onOpenChats,
 }: Props) {
   const [tab, setTab] = useState<'voice' | 'notes'>('voice');
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const toolsRef = useRef<HTMLDivElement | null>(null);
+
+  const skill = getQuickSkill(activeSkill);
 
   useEffect(() => {
     if (tab !== 'voice') return;
@@ -56,9 +72,20 @@ export default function VoicePanel({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, error, tab]);
 
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (toolsRef.current && !toolsRef.current.contains(e.target as Node)) setToolsOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [toolsOpen]);
+
   const submit = () => {
-    const text = draft.trim();
-    if (!text || streaming || !hasKey) return;
+    if (streaming || !hasKey) return;
+    const typed = draft.trim();
+    const text = typed || (skill ? skill.defaultPrompt : '');
+    if (!text) return;
     setDraft('');
     onSend(text);
   };
@@ -95,15 +122,14 @@ export default function VoicePanel({
         </button>
         <div className="tb-spacer" />
         {tab === 'voice' ? (
-          <button
-            type="button"
-            className="link-btn"
-            onClick={onClear}
-            disabled={messages.length === 0 && !streaming}
-            title="Clear all chat history"
-          >
-            Clear
-          </button>
+          <>
+            <button type="button" className="link-btn" onClick={onOpenChats} title="Chat history">
+              Chats
+            </button>
+            <button type="button" className="link-btn" onClick={onNewChat} title="Start a new chat">
+              + New
+            </button>
+          </>
         ) : (
           <button type="button" className="link-btn" onClick={onOpenMemory}>
             Open Memory
@@ -164,11 +190,106 @@ export default function VoicePanel({
             )}
           </div>
 
+          {skill && (
+            <div className="skill-chip-row">
+              <span className="skill-chip">
+                <span>Skill: {skill.label}</span>
+                <button
+                  type="button"
+                  className="skill-chip-x"
+                  onClick={onClearSkill}
+                  aria-label="Clear skill"
+                  title="Clear skill"
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
+          )}
+
           <div className="voice-composer">
             <MicButton onClick={onListen} listening={listening} />
+            <div className="tools-wrap" ref={toolsRef}>
+              <button
+                type="button"
+                className={'tools-btn' + (toolsOpen ? ' open' : '')}
+                onClick={() => setToolsOpen((v) => !v)}
+                title="Tools and quick skills"
+                aria-label="Tools and quick skills"
+                aria-expanded={toolsOpen}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    d="M4 7h10m4 0h2M4 12h4m4 0h8M4 17h12m4 0h0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="16" cy="7" r="2" fill="currentColor" />
+                  <circle cx="10" cy="12" r="2" fill="currentColor" />
+                  <circle cx="18" cy="17" r="2" fill="currentColor" />
+                </svg>
+              </button>
+              {toolsOpen && (
+                <div className="tools-menu" role="menu">
+                  <div className="tools-menu-title">Quick skills</div>
+                  {QUICK_SKILLS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="menuitem"
+                      className="tools-item"
+                      onClick={() => {
+                        onSelectSkill(s.id);
+                        setToolsOpen(false);
+                      }}
+                    >
+                      <span className="tools-item-name">{s.label}</span>
+                      <span className="tools-item-hint">{s.hint}</span>
+                    </button>
+                  ))}
+                  <div className="tools-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tools-item plain"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      onNewChat();
+                    }}
+                  >
+                    + New chat
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tools-item plain"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      onOpenChats();
+                    }}
+                  >
+                    Chat history
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tools-item plain"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      onClear();
+                    }}
+                    disabled={messages.length === 0 && !streaming}
+                  >
+                    Clear this chat
+                  </button>
+                </div>
+              )}
+            </div>
             <textarea
               className="composer-input"
-              placeholder="Type to Aira..."
+              placeholder={skill ? skill.placeholder : 'Type to Aira...'}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -189,7 +310,7 @@ export default function VoicePanel({
                 type="button"
                 className="btn primary small-btn"
                 onClick={submit}
-                disabled={!draft.trim() || !hasKey}
+                disabled={(!draft.trim() && !skill) || !hasKey}
               >
                 Send
               </button>

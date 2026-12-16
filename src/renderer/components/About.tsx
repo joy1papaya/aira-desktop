@@ -45,7 +45,7 @@ export default function About({ info, tts, hasWebSpeech, update, onCheckUpdates 
         </div>
         <div>
           <div className="about-name">Aira Desktop</div>
-          <div className="muted">Version {info?.version ?? '0.4.0'}</div>
+          <div className="muted">Version {info?.version ?? '0.5.0'}</div>
         </div>
       </div>
 
@@ -54,7 +54,7 @@ export default function About({ info, tts, hasWebSpeech, update, onCheckUpdates 
           <div>
             <div className="label no-margin">Updates</div>
             <div className="muted small">
-              Current version: {info?.version ?? '0.4.0'}
+              Current version: {info?.version ?? '0.5.0'}
             </div>
           </div>
           <button
@@ -95,6 +95,14 @@ export default function About({ info, tts, hasWebSpeech, update, onCheckUpdates 
           <li>
             <strong>Speakers</strong> — only when you turn on "Speak replies out loud", using the
             Windows voices installed on this PC.
+          </li>
+          <li>
+            <strong>Notifications</strong> — a Windows notification shows when a reminder you set
+            in chat is due.
+          </li>
+          <li>
+            <strong>Apps and browser</strong> — only when you ask Aira to open an app or website,
+            for example "open chrome" or "open youtube.com".
           </li>
           <li>
             <strong>Internet</strong> — only to talk to Google Gemini (generativelanguage.googleapis.com)

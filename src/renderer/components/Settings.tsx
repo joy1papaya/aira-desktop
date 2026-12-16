@@ -3,8 +3,10 @@ import type {
   GeminiModel,
   Language,
   ModelId,
+  Personality,
   Settings as SettingsType,
   Theme,
+  TtsInfo,
   WakeState,
 } from '../../shared/types';
 
@@ -12,7 +14,15 @@ interface Props {
   settings: SettingsType;
   onSave: (patch: Partial<SettingsType>) => Promise<SettingsType>;
   wake: WakeState;
+  tts: TtsInfo | null;
 }
+
+const PERSONALITIES: { id: Personality; label: string; hint: string }[] = [
+  { id: 'friendly', label: 'Friendly', hint: 'Warm, simple and encouraging. This is the default.' },
+  { id: 'professional', label: 'Professional', hint: 'Clear, direct and to the point.' },
+  { id: 'funny', label: 'Funny', hint: 'Cheerful with a light touch of humour.' },
+  { id: 'caring', label: 'Caring', hint: 'Gentle, patient and supportive.' },
+];
 
 interface Status {
   ok: boolean;
@@ -42,8 +52,10 @@ function loadCachedModels(): GeminiModel[] {
   }
 }
 
-export default function Settings({ settings, onSave, wake }: Props) {
+export default function Settings({ settings, onSave, wake, tts }: Props) {
   const [keyDraft, setKeyDraft] = useState(settings.apiKey);
+  const [ownerDraft, setOwnerDraft] = useState(settings.ownerName);
+  const [rateDraft, setRateDraft] = useState(settings.speechRate);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
@@ -55,6 +67,14 @@ export default function Settings({ settings, onSave, wake }: Props) {
   useEffect(() => {
     setKeyDraft(settings.apiKey);
   }, [settings.apiKey]);
+
+  useEffect(() => {
+    setOwnerDraft(settings.ownerName);
+  }, [settings.ownerName]);
+
+  useEffect(() => {
+    setRateDraft(settings.speechRate);
+  }, [settings.speechRate]);
 
   const saveKey = async () => {
     setSavingKey(true);
@@ -233,6 +253,105 @@ export default function Settings({ settings, onSave, wake }: Props) {
           <option value="english">English</option>
         </select>
         <div className="muted small field-hint">Aira replies in this language. The screens stay in English.</div>
+      </div>
+
+      <div className="card">
+        <label className="label" htmlFor="personality">
+          Personality
+        </label>
+        <select
+          id="personality"
+          className="input"
+          value={settings.personality}
+          onChange={(e) => void onSave({ personality: e.target.value as Personality })}
+        >
+          {PERSONALITIES.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <div className="muted small field-hint">
+          {PERSONALITIES.find((p) => p.id === settings.personality)?.hint} Changes how Aira
+talks with you in chat.
+        </div>
+      </div>
+
+      <div className="card">
+        <label className="label" htmlFor="owner-name">
+          Your name
+        </label>
+        <div className="key-row">
+          <input
+            id="owner-name"
+            className="input"
+            type="text"
+            placeholder="What should Aira call you?"
+            value={ownerDraft}
+            maxLength={60}
+            onChange={(e) => setOwnerDraft(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn primary"
+            disabled={ownerDraft.trim() === settings.ownerName}
+            onClick={() =>
+              void onSave({ ownerName: ownerDraft.trim(), ownerNamePromptDone: true })
+            }
+          >
+            Save name
+          </button>
+        </div>
+        <div className="muted small field-hint">
+          Aira uses your name in chat. You can also just say "mera naam Rohan hai" in chat.
+        </div>
+      </div>
+
+      <div className="card">
+        <label className="label" htmlFor="voice-pick">
+          Voice
+        </label>
+        <select
+          id="voice-pick"
+          className="input"
+          value={settings.voiceName}
+          onChange={(e) => void onSave({ voiceName: e.target.value })}
+        >
+          <option value="">Default Windows voice</option>
+          {(tts?.voices || []).map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+        {tts && !tts.available && (
+          <div className="status bad" role="status">
+            ✕ No Windows voices found on this PC{tts.error ? ': ' + tts.error : '.'}
+          </div>
+        )}
+        <div className="field-hint muted small">Speaking speed</div>
+        <div className="row-between">
+          <span className="muted small">Slow</span>
+          <input
+            type="range"
+            min={-5}
+            max={5}
+            step={1}
+            value={rateDraft}
+            className="range"
+            aria-label="Speaking speed"
+            onChange={(e) => setRateDraft(Number(e.target.value))}
+            onPointerUp={() => void onSave({ speechRate: rateDraft })}
+            onKeyUp={() => void onSave({ speechRate: rateDraft })}
+            onBlur={() => {
+              if (rateDraft !== settings.speechRate) void onSave({ speechRate: rateDraft });
+            }}
+          />
+          <span className="muted small">Fast</span>
+        </div>
+        <div className="muted small field-hint">
+          {rateDraft === 0 ? 'Normal speed' : (rateDraft < 0 ? 'Slower' : 'Faster') + ' (speed ' + rateDraft + ')'}. Used when Aira speaks replies out loud.
+        </div>
       </div>
 
       <div className="card toggles">

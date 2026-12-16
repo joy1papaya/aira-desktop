@@ -29,7 +29,14 @@ const SPEAK_SCRIPT = [
   '  Add-Type -AssemblyName System.Speech',
   '  $text = [System.IO.File]::ReadAllText($args[0], [System.Text.Encoding]::UTF8)',
   '  $s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-  '  $s.Rate = 0',
+  '  $rate = 0',
+  '  if ($args.Length -ge 3) { [void][int]::TryParse($args[2], [ref]$rate) }',
+  '  if ($rate -lt -10) { $rate = -10 }',
+  '  if ($rate -gt 10) { $rate = 10 }',
+  '  $s.Rate = $rate',
+  '  if ($args.Length -ge 2 -and $args[1]) {',
+  '    try { $s.SelectVoice($args[1]) } catch { }',
+  '  }',
   '  $s.Volume = 100',
   '  $s.Speak($text)',
   '  $s.Dispose()',
@@ -152,7 +159,10 @@ export async function getTtsInfo(force = false): Promise<TtsInfo> {
   return ttsInfoCache;
 }
 
-export async function speakText(text: string): Promise<SpeakResult> {
+export async function speakText(
+  text: string,
+  opts?: { voice?: string; rate?: number },
+): Promise<SpeakResult> {
   const clean = (text || '').trim();
   if (!clean) return { ok: false, error: 'Nothing to speak.' };
   if (process.platform !== 'win32') {
@@ -188,9 +198,21 @@ export async function speakText(text: string): Promise<SpeakResult> {
 
     let child: ChildProcessWithoutNullStreams;
     try {
+      const voiceName = (opts?.voice || '').trim();
+      const rate = Math.max(-10, Math.min(10, Math.round(Number(opts?.rate) || 0)));
       child = spawn(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, textFile],
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          file,
+          textFile,
+          voiceName,
+          String(rate),
+        ],
         { windowsHide: true },
       );
     } catch (err) {
