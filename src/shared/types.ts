@@ -1,0 +1,118 @@
+export type Role = 'user' | 'assistant';
+
+export interface ChatMessage {
+  id: string;
+  role: Role;
+  content: string;
+  createdAt: number;
+}
+
+export interface MemoryNote {
+  id: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type Language = 'hinglish' | 'hindi' | 'english';
+export type Theme = 'dark' | 'light';
+export type ModelId = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+
+export interface Settings {
+  apiKey: string;
+  model: ModelId;
+  language: Language;
+  speakReplies: boolean;
+  theme: Theme;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  apiKey: '',
+  model: 'gemini-2.5-flash',
+  language: 'hinglish',
+  speakReplies: false,
+  theme: 'dark',
+};
+
+export interface TestKeyResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface SttResult {
+  ok: boolean;
+  text?: string;
+  error?: string;
+}
+
+export interface SpeakResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface TtsInfo {
+  available: boolean;
+  voices: string[];
+  error?: string;
+}
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  electron: string;
+  chrome: string;
+  node: string;
+  platform: string;
+  userDataPath: string;
+}
+
+export interface ChatSendPayload {
+  id: string;
+  messages: { role: Role; content: string }[];
+}
+
+export interface ChatChunkEvent {
+  id: string;
+  text: string;
+}
+
+export interface ChatDoneEvent {
+  id: string;
+  aborted: boolean;
+}
+
+export interface ChatErrorEvent {
+  id: string;
+  message: string;
+}
+
+export interface AiraApi {
+  settings: {
+    get(): Promise<Settings>;
+    save(settings: Settings): Promise<Settings>;
+  };
+  memory: {
+    list(): Promise<MemoryNote[]>;
+    add(text: string): Promise<MemoryNote[]>;
+    update(id: string, text: string): Promise<MemoryNote[]>;
+    remove(id: string): Promise<MemoryNote[]>;
+  };
+  chat: {
+    send(payload: ChatSendPayload): Promise<void>;
+    stop(id: string): Promise<void>;
+    onChunk(cb: (e: ChatChunkEvent) => void): () => void;
+    onDone(cb: (e: ChatDoneEvent) => void): () => void;
+    onError(cb: (e: ChatErrorEvent) => void): () => void;
+  };
+  voice: {
+    ttsInfo(): Promise<TtsInfo>;
+    speak(text: string): Promise<SpeakResult>;
+    stop(): Promise<void>;
+    sttAvailable(): Promise<{ available: boolean; reason?: string }>;
+    sttListen(): Promise<SttResult>;
+  };
+  testKey(apiKey: string, model: ModelId): Promise<TestKeyResult>;
+  app: {
+    info(): Promise<AppInfo>;
+  };
+}

@@ -1,0 +1,65 @@
+# Aira Desktop
+
+A free, local-first Windows desktop AI assistant. Built with Electron, React, Vite and TypeScript.
+No sign in, no licence key, no telemetry. Chats go to Google Gemini with your own API key.
+
+## Requirements
+
+- Windows 10/11 x64
+- Node.js and npm (only for building and running from source)
+
+## Run from source
+
+```bash
+npm install
+npm start        # build main + renderer, then open the app
+npm run dev      # Vite dev server with hot reload + Electron
+```
+
+Use the app:
+
+1. Open **Settings**.
+2. Paste your Google Gemini API key (get one at https://aistudio.google.com/apikey).
+3. Click **Save key**, then **Test key**.
+4. Go to **Chat** or **Home** and talk to Aira.
+
+## Build the Windows installer (.exe)
+
+```bash
+npm run dist
+```
+
+This runs `electron-builder` with the NSIS target (x64, per-user, no admin needed).
+The installer is written to `dist/Aira-Desktop-Setup-0.1.0.exe`.
+A portable unpacked folder build is also available:
+
+```bash
+npm run dist:portable   # writes dist/win-unpacked/Aira Desktop.exe
+```
+
+## Project layout
+
+```
+src/main       Electron main process: window, IPC, Gemini streaming, Windows speech, local store
+src/preload    Safe bridge exposed to the renderer as window.aira
+src/renderer   React UI: Home, Chat, Memory, Settings, About
+src/shared     Shared TypeScript types
+```
+
+## Local data
+
+Stored in `%APPDATA%/Aira Desktop`:
+
+- `settings.json` - API key, model, language, voice and theme
+- `memories.json` - memory notes sent as chat context
+- `ps-scripts/` - small PowerShell helpers for Windows voices and speech recognition
+
+Chat history is kept in the app's local storage.
+
+## Voice notes
+
+- Speech to text: Web Speech API when the renderer has it, otherwise Windows built-in speech
+  recognition (`System.Speech`). Windows 11 may need the speech language pack for your language.
+- Text to speech: Windows voices through `System.Speech` (PowerShell), with browser
+  `speechSynthesis` as fallback.
+- If a voice feature is not available on a PC, the app shows a message and keeps working.
