@@ -11,6 +11,8 @@ interface Props {
   onToggleFloating: () => void;
   awareness: boolean;
   onToggleAwareness: () => void;
+  speakReplies: boolean;
+  onToggleSpeak: () => void;
   wake: WakeState;
 }
 
@@ -30,6 +32,8 @@ export default function TopBar({
   onToggleFloating,
   awareness,
   onToggleAwareness,
+  speakReplies,
+  onToggleSpeak,
   wake,
 }: Props) {
   return (
@@ -82,6 +86,24 @@ export default function TopBar({
         </button>
       </label>
 
+      <button
+        type="button"
+        className={'tb-speak' + (speakReplies ? ' on' : ' muted')}
+        onClick={onToggleSpeak}
+        title={speakReplies ? 'Speak is on: Aira reads replies out loud. Click to mute.' : 'Muted: Aira does not speak replies. Click to turn Speak on.'}
+        aria-pressed={speakReplies}
+        aria-label={speakReplies ? 'Speak replies out loud: on' : 'Speak replies out loud: off (muted)'}
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor" />
+          {speakReplies ? (
+            <path d="M15 8.5a5 5 0 0 1 0 7M17.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          ) : (
+            <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          )}
+        </svg>
+        <span>{speakReplies ? 'Speak' : 'Muted'}</span>
+      </button>
       <label className="tb-toggle" title="Show today's brief and ideas on the dashboard">
         <span>Awareness</span>
         <button

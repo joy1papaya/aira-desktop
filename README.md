@@ -37,7 +37,7 @@ GH_TOKEN=<token> npm run dist -- --publish always
 ```
 
 The update feed is set in `package.json` (`build.publish`): GitHub repo `joy1papaya/aira-desktop`.
-The installer is written to `dist/Aira-Desktop-Setup-0.5.1.exe`.
+The installer is written to `dist/Aira-Desktop-Setup-0.5.2.exe`.
 A portable unpacked folder build is also available:
 
 ```bash

@@ -197,14 +197,12 @@ export interface RunningResult {
   title?: string;
 }
 
-export async function findRunningApp(key: AppKey): Promise<RunningResult> {
-  const entry = APPS[key];
-  if (!entry || entry.websiteOnly || entry.processNames.length === 0) {
-    return { running: false, focused: false };
-  }
+// Find a running app with a visible window by process name, and bring it to the front.
+export async function findRunningByProcessNames(processNames: string[]): Promise<RunningResult> {
+  if (!processNames || processNames.length === 0) return { running: false, focused: false };
   if (process.platform !== 'win32') return { running: false, focused: false };
   const file = writeScript('find-window.ps1', FIND_SCRIPT);
-  const res = await runPowerShellFile(file, entry.processNames, 12000);
+  const res = await runPowerShellFile(file, processNames, 12000);
   const out = res.stdout.trim();
   if (out === 'NONE' || !out) return { running: false, focused: false };
   const parts = out.split('|');
@@ -216,6 +214,14 @@ export async function findRunningApp(key: AppKey): Promise<RunningResult> {
     process: parts[3] || undefined,
     title: parts.slice(4).join('|') || undefined,
   };
+}
+
+export async function findRunningApp(key: AppKey): Promise<RunningResult> {
+  const entry = APPS[key];
+  if (!entry || entry.websiteOnly || entry.processNames.length === 0) {
+    return { running: false, focused: false };
+  }
+  return findRunningByProcessNames(entry.processNames);
 }
 
 export function findBrowserExe(browser: BrowserKey): string | null {
@@ -231,7 +237,7 @@ export function findBrowserExe(browser: BrowserKey): string | null {
   return null;
 }
 
-function spawnDetached(exe: string, args: string[]): Promise<{ ok: boolean; error?: string }> {
+export function spawnDetached(exe: string, args: string[]): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
     let settled = false;
     const done = (r: { ok: boolean; error?: string }) => {

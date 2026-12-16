@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
   model: 'gemini-3.5-flash-lite',
   language: 'hinglish',
-  speakReplies: false,
+  speakReplies: true,
   theme: 'dark',
   wakeWord: false,
   dismissedUpdateVersion: '',

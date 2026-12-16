@@ -210,7 +210,10 @@ export default function App() {
       };
       if (!e.aborted && finalText.trim() && settingsRef.current.speakReplies) {
         setSpeaking(true);
-        void speakReply(finalText).then((err) => {
+        void speakReply(finalText, {
+          voice: settingsRef.current.voiceName,
+          rate: settingsRef.current.speechRate,
+        }).then((err) => {
           setSpeaking(false);
           if (err) showToast('warn', err);
           resumeLoop();
@@ -665,7 +668,7 @@ export default function App() {
   return (
     <div className="app app-shell">
       <TopBar
-        version={appInfo?.version ?? '0.5.1'}
+        version={appInfo?.version ?? '0.5.2'}
         screen={screen}
         onHome={() => navigate('home')}
         theme={settings.theme}
@@ -674,6 +677,11 @@ export default function App() {
         onToggleFloating={() => void updateSettings({ floating: !settings.floating })}
         awareness={settings.awareness}
         onToggleAwareness={() => void updateSettings({ awareness: !settings.awareness })}
+        speakReplies={settings.speakReplies}
+        onToggleSpeak={() => {
+          if (settings.speakReplies) stopSpeaking();
+          void updateSettings({ speakReplies: !settings.speakReplies });
+        }}
         wake={wakeState}
       />
 

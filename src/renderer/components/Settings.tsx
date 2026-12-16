@@ -392,7 +392,7 @@ talks with you in chat.
         <div className="toggle-row">
           <div>
             <div className="label no-margin">Speak replies out loud</div>
-            <div className="muted small">Uses the built-in Windows voices on this PC.</div>
+            <div className="muted small">Aira reads every reply out loud with the Windows voice and speed above. You can also mute from the top bar.</div>
           </div>
           <button
             type="button"

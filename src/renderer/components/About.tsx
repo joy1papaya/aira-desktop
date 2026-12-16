@@ -45,7 +45,7 @@ export default function About({ info, tts, hasWebSpeech, update, onCheckUpdates 
         </div>
         <div>
           <div className="about-name">Aira Desktop</div>
-          <div className="muted">Version {info?.version ?? '0.5.1'}</div>
+          <div className="muted">Version {info?.version ?? '0.5.2'}</div>
         </div>
       </div>
 

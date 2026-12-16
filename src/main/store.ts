@@ -95,15 +95,16 @@ function readSkills(v: unknown, fallback: SkillsState): SkillsState {
 
 
 export function loadSettings(): Settings {
-  const raw = readJson<Partial<Settings>>('settings.json', {});
+  const raw = readJson<Partial<Settings> & { settingsVersion?: number }>('settings.json', {});
+  // Before 0.5.2 Speak was off by default. Turn it on once for old settings;
+  // after that the Speak / Mute toggle is respected.
+  const version = typeof raw.settingsVersion === 'number' ? raw.settingsVersion : 1;
+  const speakReplies = version < 2 ? true : typeof raw.speakReplies === 'boolean' ? raw.speakReplies : DEFAULT_SETTINGS.speakReplies;
   return {
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : DEFAULT_SETTINGS.apiKey,
     model: normalizeModel(raw.model) ?? DEFAULT_SETTINGS.model,
     language: isLanguage(raw.language) ? raw.language : DEFAULT_SETTINGS.language,
-    speakReplies:
-      typeof raw.speakReplies === 'boolean'
-        ? raw.speakReplies
-        : DEFAULT_SETTINGS.speakReplies,
+    speakReplies,
     theme: isTheme(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme,
     wakeWord:
       typeof raw.wakeWord === 'boolean' ? raw.wakeWord : DEFAULT_SETTINGS.wakeWord,
@@ -161,7 +162,7 @@ export function saveSettings(next: Partial<Settings>): Settings {
     voiceName: readText(next.voiceName, current.voiceName, 120),
     speechRate: readRate(next.speechRate, current.speechRate),
   };
-  writeJson('settings.json', merged);
+  writeJson('settings.json', { ...merged, settingsVersion: 2 });
   return merged;
 }
 

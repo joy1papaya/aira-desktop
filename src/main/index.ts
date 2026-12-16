@@ -38,7 +38,7 @@ import { getWakeState, initWake, startWake, stopWake } from './wake';
 import { makeTrayIconPng } from './icon';
 import { checkForUpdates, downloadUpdate, getUpdateState, initUpdater } from './updater';
 import { runLocalSkill } from './skills';
-import { openAppRequest } from './apps';
+import { openApp as runOpenApp, warmAppIndex } from './app-index';
 
 const APP_NAME = 'Aira Desktop';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
@@ -339,17 +339,28 @@ function registerIpc(): void {
     const memories = listMemories();
 
     // Local skills run on this PC before Gemini is asked.
-    const last = [...(payload.messages || [])]
-      .reverse()
-      .find((m) => m && m.role === 'user' && typeof m.content === 'string');
+    const userMessages = (payload.messages || []).filter(
+      (m) => m && m.role === 'user' && typeof m.content === 'string',
+    );
+    const last = userMessages[userMessages.length - 1];
+    const previousUser = userMessages.length > 1 ? userMessages[userMessages.length - 2] : null;
     if (last) {
       try {
-        const reply = await runLocalSkill(last.content, settings, {
+        const reply = await runLocalSkill(
+          last.content,
+          settings,
+          {
           openUrl: (url) => {
             void shell.openExternal(url);
           },
           openAppRequest: (req) =>
-            openAppRequest(req, { openExternal: (url) => void shell.openExternal(url) }),
+            runOpenApp(req, { openExternal: (url) => void shell.openExternal(url) }),
+          setSpeakReplies: (on) => {
+            const saved = saveSettings({ speakReplies: on });
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('settings:changed', saved);
+            }
+          },
           addMemory: (text) => {
             addMemory(text);
           },
@@ -360,7 +371,9 @@ function registerIpc(): void {
             }
           },
           scheduleReminder: (ms, text) => scheduleReminder(ms, text),
-        });
+          },
+          previousUser ? previousUser.content : undefined,
+        );
         if (reply) {
           if (!event.sender.isDestroyed()) {
             event.sender.send('chat:chunk', { id: payload.id, text: reply });
@@ -431,6 +444,8 @@ if (!gotLock) {
     });
     registerIpc();
     createWindow();
+    // Build the installed-app index in the background so the first open_app call is fast.
+    warmAppIndex();
     createTray();
     const startSettings = loadSettings();
     if (startSettings.wakeWord) {

@@ -128,32 +128,97 @@ export async function listenOnce(lang: Language): Promise<SttResult> {
   };
 }
 
+export interface SpeakOptions {
+  voice?: string;
+  rate?: number;
+}
+
+function findSpeechVoice(voices: SpeechSynthesisVoice[], wanted: string): SpeechSynthesisVoice | null {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const w = norm(wanted);
+  if (!w) return null;
+  const wWords = w.split(' ').filter((x) => x && !['microsoft', 'desktop', 'voice', 'windows'].includes(x));
+  for (const v of voices) {
+    const vn = norm(v.name);
+    if (vn === w) return v;
+    if (wWords.length > 0 && wWords.every((word) => vn.includes(word))) return v;
+  }
+  return null;
+}
+
+// Speak with the browser speech synthesizer using the installed voices.
+// Resolves true when speech finished (or started and ended), false when the
+// browser speech path is not usable so the caller can fall back to SAPI.
+async function speakWithWebSpeech(text: string, opts: SpeakOptions): Promise<boolean> {
+  try {
+    if (typeof window.speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+      return false;
+    }
+    const synth = window.speechSynthesis;
+    const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+    if (voices.length === 0) return false;
+    const wanted = (opts.voice || '').trim();
+    const matched = wanted ? findSpeechVoice(voices, wanted) : null;
+    // A specific Windows voice is chosen but the browser cannot load it:
+    // let the main process speak with SAPI so the chosen voice is used.
+    if (wanted && !matched) return false;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if (matched) u.voice = matched;
+    const rate = Math.max(-10, Math.min(10, Number(opts.rate) || 0));
+    u.rate = Math.max(0.5, Math.min(2, 1 + rate * 0.1));
+    u.volume = 1;
+    return await new Promise<boolean>((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(ok);
+      };
+      u.onend = () => finish(true);
+      u.onerror = () => finish(false);
+      const words = text.split(/\s+/).filter(Boolean).length;
+      // Safety net in case onend never fires.
+      timer = window.setTimeout(() => finish(true), Math.max(8000, words * 700));
+      try {
+        synth.speak(u);
+      } catch {
+        finish(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Speak text with the Windows voices (via PowerShell SAPI in the main process).
- * Falls back to the browser speechSynthesis when available.
- * Returns an error message when nothing could speak, otherwise null.
+ * Speak text out loud. First with the browser speech voices using the voice and
+ * speed chosen in Settings, then with Windows SAPI in the main process as the
+ * fallback. Returns an error message when nothing could speak, otherwise null.
  */
-export async function speakReply(text: string): Promise<string | null> {
+export async function speakReply(text: string, opts: SpeakOptions = {}): Promise<string | null> {
   const clean = (text || '').trim();
   if (!clean) return null;
+  stopSpeaking();
+
+  // 1. Browser speech synthesis with the installed voices from Settings.
+  if (await speakWithWebSpeech(clean, opts)) return null;
+
+  // 2. Windows SAPI voices through the main process (exact voice name and speed).
   try {
     if (window.aira?.voice) {
       const res = await window.aira.voice.speak(clean);
       if (res && res.ok) return null;
     }
   } catch {
-    // fall through to browser speech
+    // fall through
   }
-  try {
-    if (typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(clean);
-      window.speechSynthesis.speak(u);
-      return null;
-    }
-  } catch {
-    // ignore
-  }
+
+  // 3. Last try: browser speech with its default voice.
+  if (await speakWithWebSpeech(clean, { voice: '', rate: opts.rate })) return null;
+
   return 'Voice replies are not available on this machine. Text to speech is turned off.';
 }
 

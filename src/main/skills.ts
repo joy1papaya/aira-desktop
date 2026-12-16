@@ -1,12 +1,14 @@
 import { Settings } from '../shared/types';
-import type { AppKey, AppOpenRequest, BrowserKey } from './apps';
+import type { BrowserKey } from './apps';
+import type { OpenAppRequest, OpenAppResult } from './app-index';
 
 // Local skills that run on this PC without calling Gemini.
 // Each one only answers when it really understands the message.
 
 export interface SkillContext {
   openUrl: (url: string) => void;
-  openAppRequest: (req: AppOpenRequest) => Promise<{ ok: boolean; message: string }>;
+  openAppRequest: (req: OpenAppRequest) => Promise<OpenAppResult>;
+  setSpeakReplies?: (on: boolean) => void;
   addMemory: (text: string) => void;
   setOwnerName: (name: string) => void;
   scheduleReminder: (ms: number, text: string) => Promise<{ ok: boolean; error?: string }>;
@@ -124,47 +126,16 @@ function normalizeUrl(target: string): string | null {
   }
 }
 
-// ---------- Open apps ----------
+// ---------- Open apps and websites ----------
 
-const BROWSER_ALIASES: Record<string, BrowserKey> = {
-  chrome: 'chrome',
-  'google chrome': 'chrome',
-  'google-chrome': 'chrome',
-  edge: 'edge',
-  'microsoft edge': 'edge',
-  'ms edge': 'edge',
-  'msedge': 'edge',
-  firefox: 'firefox',
-  'mozilla firefox': 'firefox',
-  brave: 'brave',
-  'brave browser': 'brave',
-};
+const BROWSER_RE = 'google chrome|microsoft edge|ms edge|chrome|firefox|brave|edge';
 
-const APP_ALIASES: Record<string, AppKey> = {
-  yt: 'youtube',
-  youtube: 'youtube',
-  'you tube': 'youtube',
-  'yt music': 'youtube',
-  vscode: 'vscode',
-  'vs code': 'vscode',
-  'vs-code': 'vscode',
-  'v s code': 'vscode',
-  'visual studio code': 'vscode',
-  'visual studio': 'vscode',
-  code: 'vscode',
-  notepad: 'notepad',
-  'note pad': 'notepad',
-  calculator: 'calculator',
-  calc: 'calculator',
-  'windows calculator': 'calculator',
-  explorer: 'explorer',
-  'file explorer': 'explorer',
-  'my computer': 'explorer',
-  files: 'explorer',
-  settings: 'settings',
-  'pc settings': 'settings',
-  'windows settings': 'settings',
-};
+export interface OpenCommand {
+  // App, browser or website name exactly as the user said it (cleaned up).
+  name: string;
+  // Browser asked for in the same phrase ("open yt in chrome", "chrome me youtube kholo").
+  browser?: BrowserKey | null;
+}
 
 function cleanAppTarget(raw: string): string {
   return raw
@@ -174,23 +145,44 @@ function cleanAppTarget(raw: string): string {
     .replace(/^(?:the|my|a|an)\s+/i, '')
     .replace(/^(?:app|application)\s+/i, '')
     .replace(/\s+(?:app|application)$/i, '')
+    .replace(/\s+(?:for\s+me|for\s+us|for\s+him|for\s+her|please|plz)$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-const BROWSER_RE = 'google chrome|microsoft edge|ms edge|chrome|firefox|brave|edge';
+const BROWSER_WORD: Record<string, BrowserKey> = {
+  chrome: 'chrome',
+  'google chrome': 'chrome',
+  edge: 'edge',
+  'microsoft edge': 'edge',
+  'ms edge': 'edge',
+  firefox: 'firefox',
+  'mozilla firefox': 'firefox',
+  brave: 'brave',
+  'brave browser': 'brave',
+};
 
-export interface OpenCommand {
-  app: AppKey;
-  browser?: BrowserKey | null;
+const VERB_FIRST = /^(?:open|launch|start)\s+(.+)$/;
+const VERB_FIRST_HI = /^(?:kholo+|khol\s+do|khol\s+de|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo)\s+(.+)$/;
+const VERB_LAST = /^(.+?)\s+(?:ko\s+)?(?:kholo+|khol\s+do|khol\s+de|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo|open)$/;
+
+// Bare requests with no name: "kholo", "kholoo", "khol do", "open it", "open that".
+const BARE_OPEN = /^(?:(?:hey\s+)?aira[,\s]+)?(?:please\s+|zara\s+|jara\s+|ab\s+|abhi\s+)?(?:kholo+|khol\s*do|khol\s*de|khol|open\s+it|open\s+that|open\s+this|open\s+it\s+please|open\s+karo|open\s+kar\s*do|open\s+now|chalu\s+karo|chalao|start\s+it|isko\s+kholo|ise\s+kholo|ye\s+kholo|yeh\s+kholo|use\s+kholo|usko\s+kholo|khol\s+na)(?:\s+(?:please|na|yaar|bhai))?$/;
+
+export function isBareOpen(rawText: string): boolean {
+  const t = (rawText || '').toLowerCase().replace(/[?!.।]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return !!t && t.length <= 30 && BARE_OPEN.test(t);
 }
 
 /**
  * Understand "open yt", "open vs code", "kholo chrome", "open yt in chrome",
  * "chrome me youtube kholo" and similar. Returns null when it is not an app
- * or website open request.
+ * or website open request (for example a website address like youtube.com,
+ * which the open-website skill handles).
  */
 export function parseOpenCommand(rawText: string): OpenCommand | null {
+  // Bare "kholo", "khol do", "open it" have no name; the bare handler uses the earlier message.
+  if (isBareOpen(rawText)) return null;
   let text = (rawText || '').toLowerCase().replace(/[?!।]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!text || text.length > 120) return null;
   text = text
@@ -205,19 +197,16 @@ export function parseOpenCommand(rawText: string): OpenCommand | null {
   let rest: string | null = null;
   let m: RegExpMatchArray | null;
 
-  // English verb first: "open chrome", "launch vs code", "start notepad".
-  m = text.match(/^(?:open|launch|start)\s+(.+)$/);
+  m = text.match(VERB_FIRST);
   if (m) rest = m[1].trim();
 
-  // Hinglish verb first: "kholo chrome", "open karo youtube".
   if (!rest) {
-    m = text.match(/^(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo)\s+(.+)$/);
+    m = text.match(VERB_FIRST_HI);
     if (m) rest = m[1].trim();
   }
 
-  // Hinglish verb last: "chrome kholo", "youtube khol do", "vs code open karo".
   if (!rest) {
-    m = text.match(/^(.+?)\s+(?:ko\s+)?(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar\s+do|chalu\s+karo|chalao|start\s+karo|on\s+karo|open)$/);
+    m = text.match(VERB_LAST);
     if (m) rest = m[1].trim();
   }
 
@@ -235,7 +224,7 @@ export function parseOpenCommand(rawText: string): OpenCommand | null {
   // "chrome me youtube", "chrome mein youtube kholo", "edge par youtube".
   m = target.match(new RegExp('^(' + BROWSER_RE + ')\\s+(?:me|mein|par|pe|mai|me\\s+in)\\s+(.+)$'));
   if (m) {
-    browser = BROWSER_ALIASES[m[1]];
+    browser = BROWSER_WORD[m[1]];
     target = m[2];
   }
 
@@ -244,7 +233,7 @@ export function parseOpenCommand(rawText: string): OpenCommand | null {
     m = target.match(new RegExp('^(.+?)\\s+(?:in|on|with|using|via)\\s+(' + BROWSER_RE + ')$'));
     if (m) {
       target = m[1];
-      browser = BROWSER_ALIASES[m[2]];
+      browser = BROWSER_WORD[m[2]];
     }
   }
 
@@ -253,32 +242,64 @@ export function parseOpenCommand(rawText: string): OpenCommand | null {
     m = target.match(new RegExp('^(.+?)\\s+(' + BROWSER_RE + ')\\s+(?:me|mein|par|pe|mai)$'));
     if (m) {
       target = m[1];
-      browser = BROWSER_ALIASES[m[2]];
+      browser = BROWSER_WORD[m[2]];
     }
   }
 
   const cleaned = cleanAppTarget(target);
-
-  // The target itself is a browser: "open chrome", "open google chrome".
-  if (BROWSER_ALIASES[cleaned]) {
-    return { app: BROWSER_ALIASES[cleaned], browser: null };
-  }
+  if (!cleaned) return null;
 
   // A website address belongs to the open-website skill, not here.
-  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(cleaned)) return null;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(cleaned)) return null;
 
-  const app = APP_ALIASES[cleaned];
-  if (!app) return null;
-  return { app, browser };
+  // The target itself is a browser: "open chrome", "open google chrome".
+  if (BROWSER_WORD[cleaned]) {
+    return { name: cleaned, browser: null };
+  }
+
+  return { name: cleaned, browser };
 }
 
-async function openApp(req: OpenCommand, ctx: SkillContext): Promise<string | null> {
+async function openApp(cmd: OpenCommand, ctx: SkillContext): Promise<string | null> {
   try {
-    const res = await ctx.openAppRequest({ app: req.app, browser: req.browser ?? null });
+    const res = await ctx.openAppRequest({ name: cmd.name, browser: cmd.browser ?? null });
     return res.message;
   } catch (err) {
-    return 'Could not open the app: ' + (err as Error).message;
+    return 'Could not open ' + cmd.name + ': ' + (err as Error).message;
   }
+}
+
+const SITE_WORDS: [RegExp, string][] = [
+  [/\b(?:youtube|yt)\b/i, 'youtube'],
+  [/\b(?:google|gmail|maps|search)\b/i, 'google'],
+  [/\b(?:instagram|insta)\b/i, 'instagram'],
+  [/\bfacebook\b/i, 'facebook'],
+  [/\b(?:whatsapp\s*web|whatsapp)\b/i, 'whatsapp'],
+  [/\b(?:twitter|x\.com)\b/i, 'twitter'],
+  [/\bchatgpt\b/i, 'chatgpt'],
+  [/\bgithub\b/i, 'github'],
+  [/\b(?:amazon|flipkart|netflix|spotify|wikipedia)\b/i, 'amazon'],
+];
+
+// Find what to open from the earlier message of the conversation.
+export function targetFromPrevious(rawPrev: string): OpenCommand | null {
+  const prev = (rawPrev || '').trim();
+  if (!prev) return null;
+  const cmd = parseOpenCommand(prev);
+  if (cmd) return cmd;
+  // A website address in the earlier message.
+  const url = prev.match(/\bhttps?:\/\/\S+/i) || prev.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)\b/i);
+  if (url) {
+    const tld = url[1].split('/')[0].split('.').pop() || '';
+    if (/^(com|in|org|net|io|co|dev|app|me|np|gov|edu|info|xyz|ai)$/i.test(tld)) return { name: url[1], browser: null };
+  }
+  for (const [re, word] of SITE_WORDS) {
+    if (re.test(prev)) return { name: word, browser: null };
+  }
+  // Last try: an app name mentioned in the earlier message.
+  const words = prev.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  if (words.length > 0 && words.length <= 6) return { name: prev.toLowerCase().replace(/[.!?]+$/g, '').trim(), browser: null };
+  return null;
 }
 
 // ---------- Reminders ----------
@@ -426,6 +447,7 @@ export async function runLocalSkill(
   rawText: string,
   settings: Settings,
   ctx: SkillContext,
+  previousText?: string,
 ): Promise<string | null> {
   const text = (rawText || '').trim();
   if (!text || text.length > 400) return null;
@@ -438,11 +460,31 @@ export async function runLocalSkill(
     return 'Nice to meet you, ' + newName + '! I will call you ' + newName + ' from now on.';
   }
 
-  // Open apps and websites (Chrome, YouTube, VS Code, Notepad, Calculator, ...).
+  // Voice output request: "speak", "bolo", "aawaz me bolo". Turns Speak on.
+  const short = normalizeShort(text);
+  if (
+    /^(?:(?:please\s+|hey\s+aira\s+)?)(?:speak(?:\s+(?:up|out\s+loud|please|to\s+me|now))?|bolo|zorse?\s+bolo|zor\s+se\s+bolo|a?aw?a?z\s+(?:me|mein)\s+bolo|bol\s*(?:kar|ke)\s+batao|आवाज़\s+में\s+बोलो|बोलो|बोल\s+कर\s+बताओ)$/.test(
+      short,
+    )
+  ) {
+    if (ctx.setSpeakReplies) ctx.setSpeakReplies(true);
+    return 'Yes, I have voice output. Speak is on, so I will say my replies out loud from now on.';
+  }
+
+  // Open apps and websites (any installed app, browsers, YouTube and sites).
   if (skills.openApps) {
     const cmd = parseOpenCommand(text);
     if (cmd) {
       const reply = await openApp(cmd, ctx);
+      if (reply) return reply;
+    }
+    // Bare "kholo", "kholoo", "khol do", "open it": use the earlier message.
+    if (isBareOpen(text)) {
+      const target = targetFromPrevious(previousText || '');
+      if (!target) {
+        return 'Which app or website should I open? Tell me the name, like "open WhatsApp" or "open youtube".';
+      }
+      const reply = await openApp(target, ctx);
       if (reply) return reply;
     }
   }

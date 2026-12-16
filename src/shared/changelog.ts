@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 // Keep in step with CHANGELOG.md at the project root.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.2',
+    changes: [
+      'New open_app tool: Aira finds and opens any installed Windows app by name, using Start Menu shortcuts, Desktop shortcuts, the registry and known paths. Small typos like "crome" or "whatsap" still match.',
+      'Opening now really works: "open yt", "kholo", "khol do" and "open it" open the app or site. A bare "kholo" or "open it" opens the app or website from your last message.',
+      'If an app is already open, Aira brings its window to the front. If it is not found, Aira says so and gives the three closest app names. If a name fits more than one app, Aira asks you to choose.',
+      'Voice output now works: Aira reads every reply out loud with the Windows voices, using the voice and speed from Settings. New Speak / Muted button in the top bar (also in Settings).',
+      'Aira now knows she has voice output and can open apps on this PC, and never says she cannot speak or cannot open apps.',
+    ],
+  },
+  {
     version: '0.5.1',
     changes: [
       'Hologram avatar is smaller, sharper and framed like the reference, with clear padding in the card.',

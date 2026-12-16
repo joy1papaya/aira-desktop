@@ -128,6 +128,39 @@
   background: rgba(248, 113, 113, 0.08);
 }
 
+.tb-speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 226, 230, 0.4);
+  background: rgba(45, 226, 230, 0.12);
+  color: #7ff5f8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.tb-speak:hover {
+  background: rgba(45, 226, 230, 0.22);
+  border-color: rgba(45, 226, 230, 0.8);
+}
+
+.tb-speak.muted {
+  background: rgba(140, 160, 175, 0.1);
+  border-color: rgba(160, 180, 195, 0.3);
+  color: #8fa6b4;
+}
+
+.tb-speak.muted:hover {
+  background: rgba(140, 160, 175, 0.2);
+  color: #cfe2ec;
+}
+
 .tb-toggle {
   display: flex;
   align-items: center;
